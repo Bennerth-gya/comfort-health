@@ -311,6 +311,7 @@ export async function notifyNewProductRequest(request: {
   name: string;
   productName: string;
   reason?: string | null;
+  location?: string | null;
 }): Promise<void> {
   const smsPhone =
     process.env.ADMIN_SMS_PHONE ||
@@ -326,6 +327,7 @@ export async function notifyNewProductRequest(request: {
     `NEW PRODUCT REQUEST #${request.id.slice(-6).toUpperCase()}\n` +
     `Product: ${request.productName}\n` +
     `Requested by: ${request.name}` +
+    (request.location ? `\nLocation: ${request.location.trim().slice(0, 100)}` : "") +
     (request.reason ? `\nNote: ${request.reason.trim().slice(0, 100)}` : "") +
     `\nReview in the Comfort Health admin dashboard.`;
 

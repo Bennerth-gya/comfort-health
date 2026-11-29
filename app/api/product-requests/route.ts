@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
     await rateLimitRequest(req, 'product-request:create', { limit: 5, windowMs: 10 * 60_000 })
 
     const body = await req.json()
-    const { name, productName, reason } = body
+    const { name, productName, reason, location } = body
 
     // Validation
     if (typeof name !== 'string' || name.trim().length < 2) {
@@ -47,6 +47,14 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    if (typeof location !== 'string' || !location.trim()) {
+      return NextResponse.json({ error: 'Please share your location' }, { status: 400 })
+    }
+
+    if (location.trim().length > 300) {
+      return NextResponse.json({ error: 'Location is too long' }, { status: 400 })
+    }
+
     // Check if same product was already requested recently
     // Prevents spam submissions of the same item
     const existing = await prisma.productRequest.findFirst({
@@ -78,6 +86,7 @@ export async function POST(req: NextRequest) {
         name: name.trim(),
         productName: productName.trim(),
         reason: typeof reason === 'string' ? reason.trim() || null : null,
+        location: location.trim(),
         status: 'PENDING',
         isRead: false,
       }

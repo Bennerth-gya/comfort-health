@@ -10,6 +10,7 @@ type ProductRequest = {
   name: string
   productName: string
   reason: string | null
+  location: string | null
   status: 'PENDING' | 'NOTED' | 'ADDED' | 'UNAVAILABLE'
   isRead: boolean
   createdAt: string
@@ -206,6 +207,11 @@ export default function AdminProductRequestsPage() {
                       {request.reason && (
                         <p className="text-[12px] text-gray-600 mt-1.5 italic">
                           "{request.reason}"
+                        </p>
+                      )}
+                      {request.location && (
+                        <p className="text-[12px] text-gray-600 mt-1.5">
+                          Location: <a className="text-[#15803d] underline" href={request.location.startsWith('https://maps.google.com/?q=') ? request.location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(request.location)}`} target="_blank" rel="noopener noreferrer">{request.location}</a>
                         </p>
                       )}
                     </div>

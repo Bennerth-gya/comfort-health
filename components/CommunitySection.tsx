@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { Star, Send, Package, MessageSquareHeart,
          CheckCircle, ChevronRight, Loader2 } from 'lucide-react'
+import RequestLocationField from '@/components/RequestLocationField'
+import { getPharmacyWhatsAppLink } from '@/lib/whatsapp-link'
 
 // ── STAR RATING COMPONENT ─────────────────────────────────
 function StarRating({
@@ -234,6 +236,8 @@ function ProductRequestForm() {
   const [name, setName] = useState('')
   const [productName, setProductName] = useState('')
   const [reason, setReason] = useState('')
+  const [location, setLocation] = useState('')
+  const [whatsappHref, setWhatsappHref] = useState('')
   const [status, setStatus] = useState<
     'idle' | 'loading' | 'success' | 'error'
   >('idle')
@@ -250,6 +254,10 @@ function ProductRequestForm() {
       setErrorMsg('Please enter the medicine or product name')
       return
     }
+    if (!location.trim()) {
+      setErrorMsg('Please enter or share your location')
+      return
+    }
 
     setStatus('loading')
 
@@ -257,7 +265,7 @@ function ProductRequestForm() {
       const res = await fetch('/api/product-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, productName, reason })
+        body: JSON.stringify({ name, productName, reason, location })
       })
 
       const data = await res.json()
@@ -269,9 +277,13 @@ function ProductRequestForm() {
       }
 
       setStatus('success')
+      setWhatsappHref(getPharmacyWhatsAppLink(
+        `Hi, I just submitted a product request.\nName: ${name.trim()}\nProduct: ${productName.trim()}\nLocation: ${location.trim()}${reason.trim() ? `\nNote: ${reason.trim()}` : ''}\nI would like to continue with any clarifications here.`,
+      ))
       setName('')
       setProductName('')
       setReason('')
+      setLocation('')
 
     } catch {
       setErrorMsg('No internet connection. Please try again.')
@@ -294,6 +306,14 @@ function ProductRequestForm() {
             add it to our pharmacy as soon as possible.
           </p>
         </div>
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-xl bg-[#25d366] px-4 py-3 text-[13px] font-[700] text-white"
+        >
+          Continue with pharmacist on WhatsApp
+        </a>
         <button
           onClick={() => setStatus('idle')}
           className="text-[#15803d] text-[12px] font-[600] underline underline-offset-2"
@@ -352,6 +372,8 @@ function ProductRequestForm() {
           style={{ fontSize: '16px' }}
         />
       </div>
+
+      <RequestLocationField value={location} onChange={setLocation} />
 
       {/* Reason — optional */}
       <div>

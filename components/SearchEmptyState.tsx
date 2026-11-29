@@ -9,8 +9,11 @@ import {
   Loader2,
   Pill,
   ArrowLeft,
+  MessageCircle,
 } from 'lucide-react'
 import Link from 'next/link'
+import RequestLocationField from '@/components/RequestLocationField'
+import { getPharmacyWhatsAppLink } from '@/lib/whatsapp-link'
 
 interface SearchEmptyStateProps {
   searchQuery: string
@@ -23,6 +26,8 @@ export default function SearchEmptyState({
 }: SearchEmptyStateProps) {
   const [name, setName] = useState('')
   const [reason, setReason] = useState('')
+  const [location, setLocation] = useState('')
+  const [whatsappHref, setWhatsappHref] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [errorMsg, setErrorMsg] = useState('')
 
@@ -35,6 +40,10 @@ export default function SearchEmptyState({
       setErrorMsg('Please enter your name')
       return
     }
+    if (!location.trim()) {
+      setErrorMsg('Please enter or share your location')
+      return
+    }
 
     setStatus('loading')
 
@@ -45,6 +54,7 @@ export default function SearchEmptyState({
         body: JSON.stringify({
           name: name.trim(),
           productName,
+          location: location.trim(),
           reason:
             reason.trim() ||
             `Searched for "${productName}" on Comfort Health but it was not available.`,
@@ -60,6 +70,9 @@ export default function SearchEmptyState({
       }
 
       setStatus('success')
+      setWhatsappHref(getPharmacyWhatsAppLink(
+        `Hi, I just submitted a product request.\nName: ${name.trim()}\nProduct: ${productName}\nLocation: ${location.trim()}${reason.trim() ? `\nNote: ${reason.trim()}` : ''}\nI would like to continue with any clarifications here.`,
+      ))
     } catch {
       setErrorMsg('No internet connection. Please try again.')
       setStatus('error')
@@ -87,6 +100,16 @@ export default function SearchEmptyState({
         <p className="text-[#15803d] text-[13px] font-600 mb-8">
           We will notify you when it is available.
         </p>
+
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#25d366] px-4 py-3 text-[13px] font-700 text-white"
+        >
+          <MessageCircle size={16} />
+          Continue with pharmacist on WhatsApp
+        </a>
 
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <Link
@@ -172,6 +195,8 @@ export default function SearchEmptyState({
                 }`}
             />
           </div>
+
+          <RequestLocationField value={location} onChange={setLocation} />
 
           <div>
             <label className="text-[11px] font-600 text-gray-500 uppercase tracking-wider mb-1.5 block">
