@@ -40,11 +40,18 @@ export async function GET(
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    return NextResponse.json({
-      ...product,
-      price: parseFloat(product.price.toString()),
-      dosageGuide: normalizeDosageGuide(product.dosageGuide),
-    });
+    return NextResponse.json(
+      {
+        ...product,
+        price: parseFloat(product.price.toString()),
+        dosageGuide: normalizeDosageGuide(product.dosageGuide),
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        },
+      },
+    );
   } catch (error) {
     console.error("Failed to fetch product by id", error);
 

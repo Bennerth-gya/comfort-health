@@ -32,8 +32,13 @@ export async function GET(req: Request) {
     return NextResponse.json(
       {
         products: products.map((p) => ({
-          ...p,
+          id: p.id,
+          name: p.name,
           price: parseFloat(p.price.toString()),
+          imageUrl: p.imageUrl,
+          category: p.category,
+          quantity: p.quantity,
+          prescriptionRequired: p.prescriptionRequired,
         })),
         total,
         limit,

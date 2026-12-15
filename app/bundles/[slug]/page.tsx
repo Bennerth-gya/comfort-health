@@ -1,31 +1,15 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { unstable_cache } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
 import { CheckCircle, ArrowLeft, Package, MessageCircle, AlertCircle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import AddBundleToCartButton from "./AddBundleToCartButton";
 
-export const dynamic = "force-dynamic";
-
-export async function generateMetadata(
-  { params }: { params: Promise<{ slug: string }> }
-): Promise<Metadata> {
-  const { slug } = await params;
-  const bundle = await prisma.bundle.findUnique({
-    where: { slug, isActive: true },
-    select: { name: true, description: true },
-  });
-  if (!bundle) return { title: "Bundle Not Found | ComfortHealth" };
-  return {
-    title: `${bundle.name} | ComfortHealth Bundles`,
-    description: bundle.description ?? `A curated health bundle from ComfortHealth.`,
-  };
-}
-
-async function getBundle(slug: string) {
-  try {
-    return await prisma.bundle.findUnique({
+const getCachedBundle = unstable_cache(
+  async (slug: string) => {
+    const bundle = await prisma.bundle.findUnique({
       where: { slug, isActive: true },
       include: {
         items: {
@@ -48,9 +32,40 @@ async function getBundle(slug: string) {
         },
       },
     });
+
+    if (!bundle) return null;
+    return {
+      ...bundle,
+      price: Number(bundle.price),
+      compareAt: bundle.compareAt ? Number(bundle.compareAt) : null,
+      items: bundle.items.map((item) => ({
+        ...item,
+        product: { ...item.product, price: Number(item.product.price) },
+      })),
+    };
+  },
+  ["public-bundle-detail"],
+  { revalidate: 600, tags: ["bundles", "products"] },
+);
+
+async function getBundle(slug: string) {
+  try {
+    return await getCachedBundle(slug);
   } catch {
     return null;
   }
+}
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ slug: string }> }
+): Promise<Metadata> {
+  const { slug } = await params;
+  const bundle = await getBundle(slug);
+  if (!bundle) return { title: "Bundle Not Found | ComfortHealth" };
+  return {
+    title: `${bundle.name} | ComfortHealth Bundles`,
+    description: bundle.description ?? `A curated health bundle from ComfortHealth.`,
+  };
 }
 
 const CATEGORY_LABELS: Record<string, string> = {

@@ -180,6 +180,38 @@ const nextConfig: NextConfig = {
 
     return [
       {
+        // Authenticated and personalized endpoints must never be cached by a
+        // browser, proxy, or shared CDN.
+        source: '/api/admin/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
+      {
+        source: '/api/support/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
+      {
+        source: '/api/orders/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
+      {
+        source: '/api/auth/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
+      {
+        source: '/api/ai-guide/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
+      {
         // Hero images and assets — very long TTL
         source: '/hero/:path*',
         headers: [

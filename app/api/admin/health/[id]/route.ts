@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAdminUserOrNull } from "@/lib/auth";
 import { normalizeHealthArticleCoverImage } from "@/lib/health-article-cover-image";
@@ -79,6 +79,12 @@ export async function PUT(
       },
     });
 
+    revalidateTag("health-articles", { expire: 0 });
+    revalidatePath("/health");
+    revalidatePath(`/health/${updated.slug}`);
+    revalidatePath("/api/health/articles");
+    revalidatePath(`/api/health/articles/${updated.slug}`);
+
     return NextResponse.json({ article: updated });
   } catch (error) {
     console.error("Failed to update article", error);
@@ -134,6 +140,9 @@ export async function DELETE(
     revalidatePath("/admin/health");
     revalidatePath("/health");
     revalidatePath(`/health/${article.slug}`);
+    revalidateTag("health-articles", { expire: 0 });
+    revalidatePath("/api/health/articles");
+    revalidatePath(`/api/health/articles/${article.slug}`);
 
     return NextResponse.json({ success: true });
   } catch (error) {

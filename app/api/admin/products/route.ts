@@ -197,6 +197,9 @@ export async function POST(req: Request) {
     revalidateTag("products", { expire: 0 });
     revalidatePath("/");
     revalidatePath("/student-essentials");
+    revalidatePath("/api/products");
+    revalidatePath("/api/products/public");
+    revalidatePath("/api/products/student");
 
     return NextResponse.json(product);
   } catch (error) {

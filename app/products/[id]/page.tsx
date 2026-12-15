@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type DosageGuide, normalizeDosageGuide } from "@/lib/dosage-guide";
+import { type DosageGuide } from "@/lib/dosage-guide";
 import { prisma } from "@/lib/prisma";
+import { getCachedPublicProduct } from "@/lib/public-product-cache";
 import ProductDetailsClient from "@/app/products/ProductDetailsClient";
 import ProductCard from "@/app/components/ProductCard";
 
@@ -33,8 +34,6 @@ type RelatedProduct = {
   isFeatured: boolean;
 };
 
-export const dynamic = "force-dynamic";
-
 export default async function ProductDetailsPage({
   params,
 }: {
@@ -46,41 +45,10 @@ export default async function ProductDetailsPage({
     notFound();
   }
 
-  let product: {
-    id: string;
-    name: string;
-    category: string | null;
-    description: string | null;
-    price: { toString(): string };
-    imageUrl: string | null;
-    dosage: string | null;
-    dosageGuide: unknown;
-    manufacturer: string | null;
-    expiryDate: Date | null;
-    prescriptionRequired: boolean;
-    quantity: number;
-    activeListing: boolean;
-  } | null = null;
+  let product: Awaited<ReturnType<typeof getCachedPublicProduct>> = null;
 
   try {
-    product = await prisma.product.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        category: true,
-        description: true,
-        price: true,
-        imageUrl: true,
-        dosage: true,
-        dosageGuide: true,
-        manufacturer: true,
-        expiryDate: true,
-        prescriptionRequired: true,
-        quantity: true,
-        activeListing: true,
-      },
-    });
+    product = await getCachedPublicProduct(id);
   } catch (error) {
     console.error("Failed to load product details", error);
     return (
@@ -109,9 +77,9 @@ export default async function ProductDetailsPage({
 
   const productDetails: ProductDetails = {
     ...product,
-    price: parseFloat(product.price.toString()),
-    expiryDate: product.expiryDate?.toISOString() ?? null,
-    dosageGuide: normalizeDosageGuide(product.dosageGuide),
+    price: product.price,
+    expiryDate: product.expiryDate,
+    dosageGuide: product.dosageGuide,
   };
 
   // Fetch related products from the same category (exclude self)

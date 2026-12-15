@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "crypto";
 import { type NextRequest, NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsApp, sendSMS } from "@/lib/notifications";
 
@@ -323,6 +324,15 @@ export async function POST(req: NextRequest) {
         where: { id: item.productId },
         data: { quantity: { decrement: item.quantity } },
       });
+    }
+
+    // Stock is part of public product and bundle availability data.
+    revalidateTag("products", { expire: 0 });
+    revalidatePath("/api/products");
+    revalidatePath("/api/products/public");
+    revalidatePath("/api/products/student");
+    for (const item of orderItems) {
+      revalidatePath(`/api/products/${item.productId}`);
     }
 
     // ── Build notification messages ─────────────────────────────────────────

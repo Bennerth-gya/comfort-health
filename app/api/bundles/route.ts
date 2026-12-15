@@ -65,8 +65,8 @@ export async function GET(req: Request) {
       },
       {
         headers: {
-          // 10-min CDN edge cache; stale-while-revalidate for 24 h
-          "Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+          // 10-min CDN edge cache and bounded 10-min stale window
+          "Cache-Control": "public, s-maxage=600, stale-while-revalidate=600",
         },
       }
     );

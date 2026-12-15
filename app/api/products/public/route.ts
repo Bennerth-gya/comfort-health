@@ -19,15 +19,9 @@ export async function GET(request: Request) {
       select: {
         id: true,
         name: true,
-        description: true,
         price: true,
-        quantity: true,
         category: true,
         imageUrl: true,
-        dosage: true,
-        manufacturer: true,
-        prescriptionRequired: true,
-        activeListing: true,
       },
     });
 
@@ -38,8 +32,8 @@ export async function GET(request: Request) {
       })),
       {
         headers: {
-          // 5-min CDN edge cache, 24-h stale-while-revalidate
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+          // 5-min CDN edge cache and bounded 10-min stale window
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
         },
       },
     );

@@ -264,11 +264,15 @@ async function HomeContent() {
   let loadError: string | null = null;
 
   try {
-    const [data, allProducts] = await Promise.all([getHomeData(), getAllProducts()]);
+    const data = await getHomeData();
     featuredProducts = data.featuredProducts;
     heroSlides = data.heroSlides;
     bundles = data.bundles;
-    products = allProducts;
+    // The catalogue fallback is only needed when no products are featured.
+    // Avoid an additional product query during every home page regeneration.
+    if (featuredProducts.length === 0) {
+      products = await getAllProducts();
+    }
   } catch (error) {
     console.error("Failed to load home data", error);
     loadError = "Unable to load products right now. Please try again later.";

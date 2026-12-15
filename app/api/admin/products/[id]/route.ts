@@ -109,6 +109,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     revalidateTag("products", { expire: 0 });
     revalidatePath("/");
     revalidatePath("/student-essentials");
+    revalidatePath("/api/products");
+    revalidatePath("/api/products/public");
+    revalidatePath("/api/products/student");
+    revalidatePath(`/api/products/${id}`);
 
     return NextResponse.json({
       ...updated,
@@ -144,6 +148,10 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     revalidateTag("products", { expire: 0 });
     revalidatePath("/");
     revalidatePath("/student-essentials");
+    revalidatePath("/api/products");
+    revalidatePath("/api/products/public");
+    revalidatePath("/api/products/student");
+    revalidatePath(`/api/products/${id}`);
 
     return NextResponse.json({
       success: true,

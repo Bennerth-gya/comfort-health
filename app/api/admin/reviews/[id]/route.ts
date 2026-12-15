@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { getAdminUserOrNull } from '@/lib/auth'
 
@@ -25,6 +26,8 @@ export async function PATCH(
       }
     })
 
+    revalidatePath('/api/reviews')
+
     return NextResponse.json({ success: true, review })
   } catch (error) {
     return NextResponse.json(
@@ -49,6 +52,7 @@ export async function DELETE(
     await prisma.customerReview.delete({
       where: { id }
     })
+    revalidatePath('/api/reviews')
     return NextResponse.json({ success: true })
   } catch (error) {
     return NextResponse.json(

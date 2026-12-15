@@ -79,8 +79,8 @@ export async function GET(req: NextRequest) {
       { reviews },
       {
         headers: {
-          // Public, short-lived — safe to cache at the CDN for 5 min
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=86400",
+          // Public, short-lived — 5-min cache with a bounded stale window
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
         },
       },
     )

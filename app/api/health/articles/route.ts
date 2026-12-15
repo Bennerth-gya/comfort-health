@@ -1,27 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 
-// Articles are publicly cacheable at the CDN — no user-specific data.
-// Remove force-dynamic so s-maxage is respected by Vercel/CDN.
-
-export async function GET(req: NextRequest) {
-  try {
-    const { searchParams } = new URL(req.url)
-    const category = searchParams.get('category')
-    const featured = searchParams.get('featured')
-    const limit = parseInt(searchParams.get('limit') || '20')
-
+const getCachedHealthArticles = unstable_cache(
+  async (category: string | undefined, featured: boolean, limit: number) => {
     const articles = await prisma.healthArticle.findMany({
       where: {
         isPublished: true,
-        ...(category &&
-          category !== 'all' && {
-            category: {
-              equals: category,
-              mode: 'insensitive',
-            },
-          }),
-        ...(featured === 'true' && { isFeatured: true }),
+        ...(category && category !== 'all' && {
+          category: { equals: category, mode: 'insensitive' },
+        }),
+        ...(featured && { isFeatured: true }),
       },
       select: {
         id: true,
@@ -41,12 +30,42 @@ export async function GET(req: NextRequest) {
       take: limit,
     })
 
+    return articles.map((article) => ({
+      ...article,
+      createdAt: article.createdAt.toISOString(),
+    }))
+  },
+  ['public-health-article-list'],
+  { revalidate: 1800, tags: ['health-articles'] },
+)
+
+// Articles are publicly cacheable at the CDN — no user-specific data.
+// Remove force-dynamic so s-maxage is respected by Vercel/CDN.
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url)
+    const rawCategory = searchParams.get('category')?.trim()
+    const category = rawCategory ? rawCategory.slice(0, 80) : undefined
+    const featured = searchParams.get('featured')
+    const parsedLimit = Number.parseInt(searchParams.get('limit') || '20', 10)
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(Math.max(parsedLimit, 1), 50)
+      : 20
+
+    const articles = await getCachedHealthArticles(
+      category,
+      featured === 'true',
+      limit,
+    )
+
     return NextResponse.json(
       { articles },
       {
         headers: {
-          // 10-min CDN edge cache, stale-while-revalidate for 24 h
-          'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=86400',
+          // Public article summaries; keep the stale window bounded so edits
+          // become visible promptly even where CDN invalidation is unavailable.
+          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
         },
       },
     )

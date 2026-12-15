@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getAdminUserOrNull } from "@/lib/auth";
 import { normalizeHealthArticleCoverImage } from "@/lib/health-article-cover-image";
@@ -99,6 +100,11 @@ export async function POST(req: NextRequest) {
         tags: Array.isArray(tags) ? tags : [],
       },
     });
+
+    revalidateTag("health-articles", { expire: 0 });
+    revalidatePath("/health");
+    revalidatePath(`/health/${article.slug}`);
+    revalidatePath("/api/health/articles");
 
     return NextResponse.json({ success: true, article }, { status: 201 });
   } catch (error) {

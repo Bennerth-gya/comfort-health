@@ -52,7 +52,9 @@ export default function Sidebar() {
     }
     
     void fetchCounts();
-    const interval = setInterval(fetchCounts, 15000);
+    // The counts are informational; polling once a minute is sufficient and
+    // avoids four database-backed requests per admin session each minute.
+    const interval = setInterval(fetchCounts, 60000);
     return () => {
       cancelled = true;
       clearInterval(interval);
