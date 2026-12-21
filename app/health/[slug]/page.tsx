@@ -65,27 +65,27 @@ function renderMarkdown(content: string): string {
   }
 
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i]
+    const line = lines[i]
 
     // Headings
     if (/^### (.+)$/.test(line)) {
       closeList()
       result.push(
-        `<h3 class="text-[15px] font-bold text-[#0f2318] mt-5 mb-2">${line.replace(/^### /, '')}</h3>`,
+        `<h3 class="text-[15px] font-bold text-[#0f2318] mt-5 mb-2">${applyInline(line.replace(/^### /, ''))}</h3>`,
       )
       continue
     }
     if (/^## (.+)$/.test(line)) {
       closeList()
       result.push(
-        `<h2 class="text-[17px] font-bold text-[#0f2318] mt-6 mb-2.5 border-l-4 border-[#15803d] pl-3">${line.replace(/^## /, '')}</h2>`,
+        `<h2 class="text-[17px] font-bold text-[#0f2318] mt-6 mb-2.5 border-l-4 border-[#15803d] pl-3">${applyInline(line.replace(/^## /, ''))}</h2>`,
       )
       continue
     }
     if (/^# (.+)$/.test(line)) {
       closeList()
       result.push(
-        `<h1 class="text-[20px] font-bold text-[#0f2318] mt-2 mb-3">${line.replace(/^# /, '')}</h1>`,
+        `<h1 class="text-[20px] font-bold text-[#0f2318] mt-2 mb-3">${applyInline(line.replace(/^# /, ''))}</h1>`,
       )
       continue
     }
@@ -173,7 +173,20 @@ function renderMarkdown(content: string): string {
 
 /** Apply inline formatting: bold, italic, code */
 function applyInline(text: string): string {
-  return text
+  const escaped = text.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]!);
+
+  return escaped
+    .replace(
+      /!\[([^\]]*)\]\((https?:\/\/[^\s)]+|\/(?!\/)[^\s)]*)\)/g,
+      (_match, alt: string, src: string) =>
+        `<figure class="my-6 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"><img src="${src}" alt="${alt}" loading="lazy" class="h-auto max-h-[28rem] w-full object-contain" /></figure>`,
+    )
     .replace(/\*\*(.+?)\*\*/g, '<strong class="font-bold text-[#0f2318]">$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/`(.+?)`/g, '<code class="bg-gray-100 text-[#0f2318] px-1 rounded text-[13px] font-mono">$1</code>')
@@ -212,11 +225,7 @@ export default function ArticlePage() {
 
   const slug = Array.isArray(params.slug) ? params.slug[0] : (params.slug as string)
 
-  useEffect(() => {
-    if (slug) fetchArticle(slug)
-  }, [slug])
-
-  const fetchArticle = async (s: string) => {
+  async function fetchArticle(s: string) {
     try {
       const res = await fetch(`/api/health/articles/${s}`)
       if (!res.ok) {
@@ -225,12 +234,20 @@ export default function ArticlePage() {
       }
       const data = await res.json()
       setArticle(data.article)
+      void fetch(`/api/health/articles/${encodeURIComponent(s)}`, {
+        method: 'POST',
+        keepalive: true,
+      }).catch(() => {})
     } catch {
       setNotFound(true)
     } finally {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    if (slug) fetchArticle(slug)
+  }, [slug])
 
   const handleShare = async () => {
     if (navigator.share) {

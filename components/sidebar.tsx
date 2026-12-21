@@ -41,6 +41,9 @@ export default function Sidebar() {
   useEffect(() => {
     let cancelled = false;
     async function fetchCounts() {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       try {
         const res = await fetch("/api/admin/unread-counts", { cache: "no-store" });
         if (!res.ok) return;
@@ -50,14 +53,19 @@ export default function Sidebar() {
         // Ignore
       }
     }
-    
+
     void fetchCounts();
-    // The counts are informational; polling once a minute is sufficient and
-    // avoids four database-backed requests per admin session each minute.
-    const interval = setInterval(fetchCounts, 60000);
+    const interval = setInterval(fetchCounts, 120000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void fetchCounts();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
   return (

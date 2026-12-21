@@ -14,6 +14,8 @@ export async function POST(req: NextRequest) {
 
     const formData = await req.formData();
     const file = formData.get("image") ?? formData.get("file");
+    const requestedFolder = formData.get("folder");
+    const folder = requestedFolder === "inline" ? "inline" : "covers";
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -28,7 +30,7 @@ export async function POST(req: NextRequest) {
       buffer,
       fileName: file.name,
       mimeType: file.type || "application/octet-stream",
-      folder: "covers",
+      folder,
     });
 
     if (!result.success) {

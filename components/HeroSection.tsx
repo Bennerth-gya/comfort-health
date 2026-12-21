@@ -139,6 +139,7 @@ export default function HeroSection({ slides }: HeroSectionProps) {
               fill
               unoptimized={shouldUnoptimizeProductImage(slide.imageUrl)}
               className="object-cover"
+              loading={index === 0 ? "eager" : "lazy"}
               fetchPriority={index === 0 ? "high" : undefined}
               sizes="(max-width: 768px) calc(100vw - 24px), 960px"
             />

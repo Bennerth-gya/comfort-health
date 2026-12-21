@@ -420,6 +420,13 @@ export async function POST(req: NextRequest) {
       orderRef,
       total: Number(total.toFixed(2)),
       estimatedTime: "30–45 minutes",
+      items: order.items.map((item) => ({
+        id: item.id,
+        name: item.name,
+        unitPrice: Number(item.unitPrice),
+        quantity: item.quantity,
+        lineTotal: Number(item.lineTotal),
+      })),
       message: "Order placed successfully",
     });
   } catch (error) {

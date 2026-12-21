@@ -63,6 +63,9 @@ type Article = {
   tags?: string[]
 }
 
+const ARTICLE_CACHE_TTL_MS = 5 * 60 * 1000
+const clientArticleCache = new Map<string, { articles: Article[]; expiresAt: number }>()
+
 function getCategoryMeta(category: string) {
   return CATEGORY_META[category] ?? CATEGORY_META.default
 }
@@ -94,6 +97,13 @@ function HealthHubInner() {
   useEffect(() => {
     let cancelled = false
     const loadArticles = async () => {
+      const cached = clientArticleCache.get(activeCategory)
+      if (cached && cached.expiresAt > Date.now()) {
+        setArticles(cached.articles)
+        setLoading(false)
+        return
+      }
+
       setLoading(true)
       try {
         const params = new URLSearchParams()
@@ -101,7 +111,12 @@ function HealthHubInner() {
         const res = await fetch(`/api/health/articles?${params.toString()}`)
         if (!res.ok) throw new Error('Failed to fetch')
         const data = await res.json()
-        if (!cancelled) setArticles(Array.isArray(data.articles) ? data.articles : [])
+        const list = Array.isArray(data.articles) ? (data.articles as Article[]) : []
+        clientArticleCache.set(activeCategory, {
+          articles: list,
+          expiresAt: Date.now() + ARTICLE_CACHE_TTL_MS,
+        })
+        if (!cancelled) setArticles(list)
       } catch {
         if (!cancelled) setArticles([])
       } finally {
@@ -305,7 +320,7 @@ function HealthHubInner() {
               <p className="mt-2 text-sm text-[#49695d]">Our qualified pharmacists are available to assist with your specific healthcare questions.</p>
             </div>
             <Link href="/support" className="mt-4 inline-flex items-center justify-center gap-2 rounded-full bg-[#0f2318] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#17392b]">
-              Ask a Pharmacist <ArrowRight className="h-4 w-4" />
+              Call or WhatsApp a Pharmacist <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
 

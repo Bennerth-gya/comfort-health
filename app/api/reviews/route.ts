@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { getCachedApprovedReviews } from '@/lib/public-product-cache'
 
 export async function POST(req: NextRequest) {
   try {
@@ -59,32 +60,21 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
     // Only return approved reviews for the public
-    const reviews = await prisma.customerReview.findMany({
-      where: { isApproved: true },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-      select: {
-        id: true,
-        name: true,
-        rating: true,
-        message: true,
-        createdAt: true,
-      }
-    })
+    const reviews = await getCachedApprovedReviews()
 
     return NextResponse.json(
       { reviews },
       {
         headers: {
-          // Public, short-lived — 5-min cache with a bounded stale window
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+          // Public approved reviews — 30-min CDN cache with 1-hr stale window
+          "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600",
         },
       },
     )
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       { error: 'Failed to load reviews' },
       { status: 500 }

@@ -19,11 +19,11 @@ This route table came from `next build --webpack` with a temporary local font mo
 | Home page | `/` requested featured products, hero slides, bundles, and a fallback product list in parallel on every regeneration. The fallback result is unused whenever featured products exist. | The fallback query now runs only when the featured product query is empty. The page remains ISR at 3,600 seconds. |
 | Product search/list API | `/api/products` serialized description, manufacturer, dosage, featured flag, and rank fields that its two consumers do not use. | The response now contains only the seven fields used by the product cards/search UI. Existing pagination and search behavior remain. |
 | Cart cross-sell API | `/api/products/public` returned 100 products with description, inventory, dosage, manufacturer, prescription, and listing fields; the cart only uses id, name, price, category, and image URL. | Removed unused fields. The 100-item bound and response shape needed by the cart remain. |
-| Other public product and bundle GETs | Product-by-id, student product, and bundle-by-slug GETs were explicitly dynamic and had no shared-cache policy. The student endpoint also accepted malformed or excessively high limits. | Added 60-second CDN TTLs (300-second stale window), clamped the student endpoint to 1–48 results, and added a collection length bound. Bundle listing stale time is now bounded at 10 minutes. Product mutation handlers invalidate related paths/tags. |
-| Public reviews | The review list was bounded at 10 but permitted a 24-hour stale window; moderation did not revalidate it. | Bounded stale time at 10 minutes and revalidated the list after moderation or deletion. |
-| Product detail | `/products/[id]` queried the public product row on each render despite the data being shared. | Added a 5-minute tagged Data Cache for public product details. Admin create/update/delete already invalidated the `products` tag; order creation now invalidates it after stock is decremented. Related products remain a bounded query (`take: 6`). |
-| Bundle detail | The detail page forced dynamic rendering and separately queried the bundle for metadata and page content. | Removed the forced dynamic flag and added a 10-minute cached bundle lookup shared by metadata and page rendering, tagged for both bundle and product changes. Existing bundle mutations already invalidate those tags. |
-| Health article API | The public list accepted an unbounded `limit`; its CDN stale window was 24 hours. Article mutations did not revalidate public paths consistently. | Capped list responses at 50; added a 30-minute tagged Data Cache; reduced the public list CDN cache to 5 minutes with a 10-minute stale window; create/edit/delete now invalidate the article tag and revalidate public paths. The detail GET remains uncached because it increments a view count on every request. |
+| Other public product and bundle GETs | Product-by-id, student product, and bundle-by-slug GETs were explicitly dynamic and had no shared-cache policy. The student endpoint also accepted malformed or excessively high limits. | Added public CDN caching (10 minutes for product detail, 15 minutes for student products, and 30 minutes for bundles), capped stale windows at one hour, clamped the student endpoint to 1–48 results, and added a collection length bound. Product/bundle mutations invalidate related paths/tags. |
+| Public reviews | The review list was bounded at 10 but used a 30-minute CDN TTL and one-hour stale window; moderation did not revalidate it. | Added a one-hour tagged Data Cache and revalidated the list after moderation or deletion. Public responses use a 30-minute CDN TTL and one-hour stale window. |
+| Product detail | `/products/[id]` queried the public product row on each render despite the data being shared. | Added a 30-minute tagged Data Cache for product detail data. Product API responses use a 10-minute CDN TTL with a one-hour stale window. Admin create/update/delete and order stock changes invalidate the `products` tag. Related products remain bounded (`take: 6`). |
+| Bundle detail | The detail page forced dynamic rendering and separately queried the bundle for metadata and page content. | Removed the forced dynamic flag and added a tagged bundle lookup shared by metadata and page rendering. Page data revalidates hourly; public bundle API responses use a 30-minute CDN TTL and one-hour stale window. Bundle and product mutations invalidate the corresponding tags. |
+| Health article API | The public list accepted an unbounded `limit`; article mutations did not revalidate public paths consistently. Article detail reads incremented views in the GET handler, preventing safe CDN caching. | Capped list responses at 50 and added a 30-minute tagged Data Cache. List and detail GET responses use a 30-minute CDN TTL with a one-hour stale window. Article mutations invalidate the article tag and revalidate public paths. View counting uses a separate POST so cached GET responses preserve the existing counter behavior. |
 | Admin unread counts | The admin sidebar fetched counts every 15 seconds although the values are informational. | Changed polling to once per minute. |
 | Private API responses | Sensitive API groups had no explicit no-store policy in `next.config.ts`. | Added production `private, no-store` headers for admin, support, order, auth, and AI-guide API paths. |
 | Crawler guidance | No robots route existed. | Added `/robots.txt` guidance to keep compliant crawlers out of `/api/`. This is crawler guidance, not a firewall or abuse-control mechanism. |
@@ -35,8 +35,8 @@ No production response-size measurements are available, so byte reductions are n
 - Homepage regeneration: up to one database query removed when featured products exist (the fallback list query); retained when it is needed.
 - Product search/list API: 5 unused serialized fields removed per product result.
 - Cart cross-sell API: 6 unused serialized fields removed per product result, still bounded to 100 products.
-- Product detail database read: shared public data is cached for 300 seconds and invalidated by product edits and stock decrements.
-- Bundle detail: metadata and page data share a 600-second cache entry tagged for bundle/product mutations.
+- Product detail database read: shared public data is cached for 1,800 seconds and invalidated by product edits and stock decrements.
+- Bundle detail: metadata and page data share a 3,600-second cache entry tagged for bundle/product mutations.
 - Admin unread counts: 4 polls/minute reduced to 1 poll/minute per mounted sidebar.
 
 Actual HTTP byte savings depend on the database contents, especially image URLs, and must be measured against the deployed site after DNS/database access is available.
@@ -44,11 +44,11 @@ Actual HTTP byte savings depend on the database contents, especially image URLs,
 ## Cache policy and invalidation
 
 - Homepage HTML: ISR every 3,600 seconds; product and hero/bundle mutation paths trigger existing page revalidation.
-- Public product detail data: 300 seconds, tag `products`; admin product mutations and order stock updates expire this tag immediately. Product detail, student-product, and product-list APIs use a 60-second CDN TTL with a 300-second stale window. The cross-sell endpoint retains its existing 300-second TTL and now has a 600-second stale window.
-- Public bundle detail API: 60-second CDN TTL with a 300-second stale window. Public bundle detail page data: 600 seconds, tags `bundles` and `products`; existing bundle mutations invalidate bundle data, while product/stock changes invalidate product-tagged entries. Bundle list API retains a 600-second TTL with a 600-second stale window.
-- Product search responses remain `private, no-store` because arbitrary user queries create high-cardinality cache keys.
-- Public health article list API: 1,800-second Data Cache tagged `health-articles`, plus a 300-second CDN TTL and 600-second stale window. The article detail API remains uncached because each GET also increments a view counter. Mutations invalidate the article tag and revalidate `/health`, article paths, and list API paths.
-- Public review list API: 300-second TTL and 600-second stale window; admin moderation invalidates its route.
+- Public product detail data: 1,800 seconds, tag `products`; admin product mutations and order stock updates expire this tag immediately. Product detail API uses a 600-second CDN TTL; student and cross-sell endpoints use 900 seconds. All use a 3,600-second stale window. Product list API uses 600 seconds without a search query and 300 seconds for search, with 3,600/1,800-second stale windows respectively.
+- Public bundle API responses use a 1,800-second CDN TTL and 3,600-second stale window. Cached bundle data revalidates after 3,600 seconds and is tagged `bundles` and `products`; bundle mutations invalidate bundle data, while product/stock changes invalidate product-tagged entries.
+- Product search responses are public and use a 300-second CDN TTL with a 1,800-second stale window. Cache keys include query parameters; arbitrary queries can have lower cache hit rates than the catalogue listing.
+- Public health article list API: 1,800-second Data Cache tagged `health-articles`, plus a 1,800-second CDN TTL and 3,600-second stale window. Article detail data is cached for 3,600 seconds and the response uses the same CDN TTL/stale window. View increments use a separate POST. Mutations invalidate the article tag and revalidate `/health`, article paths, and list API paths.
+- Public review list API: 3,600-second Data Cache and 1,800-second CDN TTL with 3,600-second stale window; admin moderation invalidates the tagged data and route.
 - Private API groups: `private, no-store, max-age=0` in production. Customer cart state remains browser-local and is not placed in a shared server cache.
 
 The API response cache is separate from Next's Data Cache. CDN invalidation behavior must be confirmed on the deployed Vercel project; short TTLs bound stale API content if an edge entry is not purged immediately.
@@ -68,6 +68,7 @@ The API response cache is separate from Next's Data Cache. CDN invalidation beha
 - `app/api/products/route.ts`
 - `app/api/products/public/route.ts`
 - `app/api/health/articles/route.ts`
+- `app/api/health/articles/[slug]/route.ts`
 - `app/api/admin/health/route.ts`
 - `app/api/admin/health/[id]/route.ts`
 - `app/api/admin/products/route.ts`
@@ -87,7 +88,7 @@ The API response cache is separate from Next's Data Cache. CDN invalidation beha
 - `next.config.ts`
 - `next-env.d.ts` (regenerated by `next typegen` to point at the production route types)
 
-`app/api/health/articles/[slug]/route.ts` was inspected but left unchanged so the article view counter continues to increment per request.
+The public article detail GET is cacheable and records view increments through a separate POST. The article page calls that POST after loading the article.
 
 ## Remaining work and deployment checks
 
@@ -100,10 +101,42 @@ The API response cache is separate from Next's Data Cache. CDN invalidation beha
 ## Verification performed
 
 - `npm test`: 11 test files passed, 38 tests passed.
-- ESLint on changed source files: 0 errors (6 existing unused-variable/parameter warnings in API handlers).
-- Full `npm run lint`: failed with 24 errors and 26 warnings across existing files outside this change set, including React effect lint errors and JSX escaping errors. No unrelated lint cleanup was made.
+- Targeted ESLint on the changed article API route: passed with no errors or warnings.
+- Full `npm run lint`: failed with existing errors and warnings across the wider application, including React effect lint errors and JSX escaping errors. Targeted checks for the article cache/view-count changes are listed below.
 - `npx tsc --noEmit`: blocked by a stale generated `.next/dev/types/routes.d.ts` (empty file referenced by the generated dev validator). A TypeScript check excluding that stale generated dev directory passed; the webpack build's own TypeScript phase also passed.
 - `npm run build`: failed before route output while fetching Inter from Google Fonts. `next build --webpack` with a valid local font mock completed successfully and produced the route table above.
 - Production `curl` and database audit: unavailable because the host did not resolve and local DB access was blocked.
 
 This is a targeted optimization pass, not a production-readiness certification. Production bytes, cache-hit rates, origin transfer impact, and full functional flows remain unverified until deployment access is available.
+
+The current `npm test` rerun passed all 11 test files and 38 tests. The current production build rerun failed before compilation because the sandbox could not fetch Inter from Google Fonts. Targeted ESLint passed for `app/api/health/articles/[slug]/route.ts`. `app/health/[slug]/page.tsx` still reports an existing React effect lint error for calling its asynchronous fetch helper directly from `useEffect`; the page's `prefer-const` issue was fixed. Full lint remains blocked by violations across the application.
+
+## Audit update — 2026-12-21
+
+This update reflects the current working tree and supersedes earlier validation notes above where they conflict.
+
+### Additional confirmed findings and changes
+
+| Area | Current finding | Change |
+|---|---|---|
+| Homepage health article list | The homepage showed one featured article separately and at most three supporting cards, while the client fetched up to 50 summaries in one request. This duplicated the featured article layout and could transfer unnecessary article metadata. | The homepage now requests 12 articles, displays every article on that page in the responsive grid, and offers a cursor-based “Load more articles” action. Each subsequent page is fetched only when requested. |
+| Article pagination | The public article endpoint had no cursor paging. | Added an optional cursor, stable ordering by featured status, creation time, and ID, one-row lookahead, and `nextCursor`. The existing category/featured/limit arguments and `health-articles` Data Cache tag remain part of each cached page key. |
+| Cart cross-sell | The cart requested 100 public products but rendered at most eight after excluding products already in the cart. | Reduced the endpoint query limit to 24, retaining a cushion for exclusions while cutting the maximum result count by 76 rows (76%). Exact byte savings remain unmeasured because image URL lengths vary. |
+
+The homepage article grid uses one column below the large-screen breakpoint, two columns at large sizes, and three at extra-large sizes. Cover images are rectangular and lazy-loaded by `next/image`; topic labels sit directly under them. The current local preview returned one published article, so a second card could not be demonstrated with the data available in this environment.
+
+### Latest validation
+
+- `npm run build`: passed on 2026-12-21 with network access available for the existing Inter font download.
+- `npm test`: 11 files and 38 tests passed on 2026-12-21 after the cursor pagination and cart cross-sell limit changes.
+- Targeted ESLint for `app/api/health/articles/route.ts`, `app/api/products/public/route.ts`, and `components/HealthEducationTeaser.tsx`: passed after these edits.
+- Full `npm run lint`: still fails across unrelated existing files (21 errors and 24 warnings in this run). The three files changed in this audit update pass targeted ESLint.
+- `npx prisma validate`: passed on 2026-12-21; no schema changes were introduced.
+- No Vercel request logs, route-level transfer breakdown, production response captures, or production database access are available in this workspace. The 23.25 GB report therefore cannot be attributed to a specific route, image host, API, or bot source, and no before/after production byte or transfer claim is made.
+- Manual Vercel verification remains required: inspect `x-vercel-cache` on public GETs, confirm cache-tag invalidation after product/article mutations, and compare Fast Origin Transfer by route after deployment. Public caching and invalidation are implemented in code, but production cache-hit and mutation behavior have not been observed here.
+
+### Remaining confirmed or operational gaps
+
+- `POST /api/reviews` has no rate limit or streaming request-size bound. Adding a meaningful per-customer limit requires confirming Upstash and trusted client-IP configuration; the current in-memory fallback can share one bucket across users in serverless deployments, so a new limit is not enabled without that operational check.
+- The broad application lint violations are outside the files changed in this update and remain unresolved.
+- Full customer, payment, admin, database mutation, and production cache flows were not end-to-end tested in this environment. Unit tests and the production build do not replace those staging checks.

@@ -146,21 +146,23 @@ export default function PharmacistDashboard() {
 
     fetchConversations()
 
-    // Assuming we use a global stream, or we poll. Since global stream isn't fully implemented in the backend (I don't see it), let's poll globally every 3 seconds as requested.
-    const pollInterval = setInterval(async () => {
+    const pollConversations = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return
+      }
       try {
         const res = await fetch('/api/support/conversations')
         if (res.ok) {
           const freshData: Conversation[] = await res.json()
-          
+
           setConversations(prev => {
             let hasNewMsg = false
             const merged = [...freshData] // simple full replace since it's just 50 recent
-            
+
             // Check for notifications
             const currentUnread = freshData.reduce((acc, c) => acc + (c._count?.messages || 0), 0)
             const prevUnread = prev.reduce((acc, c) => acc + (c._count?.messages || 0), 0)
-            
+
             if (currentUnread > prevUnread) {
               hasNewMsg = true
             }
@@ -171,14 +173,26 @@ export default function PharmacistDashboard() {
                 new Notification('New Message — Comfort Health Support')
               }
             }
-            
+
             return merged
           })
         }
       } catch (e) {}
-    }, 3000)
+    }
 
-    return () => clearInterval(pollInterval)
+    // Visibility-aware polling (15 s) avoids background-tab invocations
+    const pollInterval = setInterval(pollConversations, 15000)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pollConversations()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      clearInterval(pollInterval)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [isAuthenticated, fetchConversations, playNotification])
 
   // Fetch full conversation when selected

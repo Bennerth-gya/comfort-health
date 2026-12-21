@@ -50,23 +50,17 @@ function getCategoryAccent(category: string) {
 
 function LoadingSkeleton() {
   return (
-    <div className="space-y-4">
-      <div className="h-10 w-32 animate-pulse rounded-full bg-[#eaf1ed]" />
-      <div className="grid gap-4 md:grid-cols-[1.3fr_1fr]">
-        <div className="h-[260px] animate-pulse rounded-[22px] bg-[#edf4ef] md:h-[300px]" />
-        <div className="space-y-3">
-          <div className="h-6 w-24 animate-pulse rounded-full bg-[#edf4ef]" />
-          <div className="h-7 w-3/4 animate-pulse rounded-full bg-[#edf4ef]" />
-          <div className="h-4 w-full animate-pulse rounded-full bg-[#edf4ef]" />
-          <div className="h-4 w-5/6 animate-pulse rounded-full bg-[#edf4ef]" />
-          <div className="h-11 w-36 animate-pulse rounded-full bg-[#edf4ef]" />
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <div key={index} className="overflow-hidden rounded-[20px] border border-[#e5eee8] bg-white">
+          <div className="aspect-[16/10] animate-pulse bg-[#edf4ef]" />
+          <div className="space-y-3 p-4">
+            <div className="h-5 w-24 animate-pulse rounded-full bg-[#edf4ef]" />
+            <div className="h-5 w-4/5 animate-pulse rounded-full bg-[#edf4ef]" />
+            <div className="h-4 w-full animate-pulse rounded-full bg-[#edf4ef]" />
+          </div>
         </div>
-      </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, index) => (
-          <div key={index} className="h-56 animate-pulse rounded-[20px] bg-[#edf4ef]" />
-        ))}
-      </div>
+      ))}
     </div>
   )
 }
@@ -75,6 +69,9 @@ export default function HealthEducationTeaser() {
   const [articles, setArticles] = useState<Article[]>([])
   const [activeCategory, setActiveCategory] = useState<(typeof CATEGORY_OPTIONS)[number]>('all')
   const [loading, setLoading] = useState(true)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -94,6 +91,7 @@ export default function HealthEducationTeaser() {
 
         if (isMounted) {
           setArticles(Array.isArray(data.articles) ? data.articles : [])
+          setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null)
         }
       } catch (loadError) {
         if (isMounted) {
@@ -114,6 +112,32 @@ export default function HealthEducationTeaser() {
     }
   }, [])
 
+  const loadMoreArticles = async () => {
+    if (!nextCursor || loadingMore) return
+
+    setLoadingMore(true)
+    setLoadMoreError(false)
+
+    try {
+      const params = new URLSearchParams({ limit: '12', cursor: nextCursor })
+      const response = await fetch(`/api/health/articles?${params.toString()}`)
+      if (!response.ok) throw new Error('Unable to load more health articles')
+
+      const data = await response.json()
+      const nextArticles: Article[] = Array.isArray(data.articles) ? data.articles : []
+
+      setArticles((current) => {
+        const existingIds = new Set(current.map((article) => article.id))
+        return [...current, ...nextArticles.filter((article) => !existingIds.has(article.id))]
+      })
+      setNextCursor(typeof data.nextCursor === 'string' ? data.nextCursor : null)
+    } catch {
+      setLoadMoreError(true)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
   const filteredArticles = useMemo(() => {
     if (activeCategory === 'all') {
       return articles
@@ -121,9 +145,6 @@ export default function HealthEducationTeaser() {
 
     return articles.filter((article) => article.category === activeCategory)
   }, [activeCategory, articles])
-
-  const featuredArticle = filteredArticles.find((article) => article.isFeatured) ?? filteredArticles[0]
-  const supportingArticles = filteredArticles.filter((article) => article.id !== featuredArticle?.id).slice(0, 3)
 
   const displayCategoryLabels = useMemo(() => {
     const uniqueCategories = Array.from(new Set(articles.map((article) => article.category))).filter(Boolean)
@@ -208,140 +229,92 @@ export default function HealthEducationTeaser() {
               <Search className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-[#0f2318]">No articles yet</h3>
-              <p className="mt-2 text-sm leading-6 text-[#4d675f]">New health education content is added regularly.</p>
+              <h3 className="text-lg font-bold text-[#0f2318]">
+                {activeCategory === 'all' ? 'No articles yet' : `No ${activeCategory} articles yet`}
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-[#4d675f]">
+                {activeCategory === 'all'
+                  ? 'New health education content is added regularly.'
+                  : 'Try another topic to see more health education articles.'}
+              </p>
             </div>
           </div>
         </div>
       ) : (
-        <>
-          {featuredArticle ? (
-            <article className="overflow-hidden rounded-[20px] border border-[#e5eee8] bg-white p-3.5 shadow-xs">
-              <div className="flex flex-row items-center justify-between gap-3">
-                <div className="flex-1 min-w-0 pr-1">
-                  <div className="mb-1.5 flex items-center gap-2">
-                    <span
-                      className="rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em]"
-                      style={{
-                        backgroundColor: getCategoryAccent(featuredArticle.category).badge,
-                        color: getCategoryAccent(featuredArticle.category).text,
-                      }}
-                    >
-                      {featuredArticle.category}
-                    </span>
-                  </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          {filteredArticles.map((article) => {
+            const accent = getCategoryAccent(article.category)
 
-                  <h3 className="text-sm sm:text-base font-bold leading-snug text-[#0f2318] line-clamp-2">
-                    {featuredArticle.title}
-                  </h3>
-
-                  <p className="mt-1 text-xs text-[#4b665e] line-clamp-2">
-                    {featuredArticle.excerpt}
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#4d675f]">
-                      <Clock3 className="h-3.5 w-3.5 text-[#15803d]" />
-                      {featuredArticle.readTime}
-                    </span>
-
-                    <Link
-                      href={`/health/${featuredArticle.slug}`}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803d] hover:underline"
-                    >
-                      Read article
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="relative h-28 w-28 sm:h-32 sm:w-36 md:h-40 md:w-52 shrink-0 overflow-hidden rounded-xl border border-gray-100 shadow-2xs">
+            return (
+              <Link
+                key={article.id}
+                href={`/health/${article.slug}`}
+                className="group overflow-hidden rounded-[20px] border border-[#e5eee8] bg-white shadow-[0_8px_18px_rgba(15,35,24,0.025)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_12px_24px_rgba(15,35,24,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+              >
+                <div className="relative aspect-[16/10] overflow-hidden">
                   <Image
-                    src={featuredArticle.coverImage || DEFAULT_FALLBACK_IMAGE}
-                    alt={featuredArticle.title}
+                    src={article.coverImage || DEFAULT_FALLBACK_IMAGE}
+                    alt={article.title}
                     fill
-                    className="object-cover"
-                    sizes="(max-width: 768px) 120px, 220px"
+                    className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    sizes="(max-width: 639px) 100vw, (max-width: 1279px) 50vw, 33vw"
                     unoptimized
                   />
                 </div>
-              </div>
-            </article>
-          ) : null}
 
-          <div className="mt-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h3 className="text-[15px] font-bold text-[#0f2318] md:text-[17px]">Popular health topics</h3>
-              <Link href="/health" className="text-[12px] font-semibold text-[#15803d] md:text-[13px]">
-                Explore all
+                <div className="p-4">
+                  <span
+                    className="mb-2 inline-block rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em]"
+                    style={{
+                      backgroundColor: accent.badge,
+                      color: accent.text,
+                    }}
+                  >
+                    {article.category}
+                  </span>
+
+                  <h3 className="text-[15px] font-bold leading-snug text-[#0f2318] line-clamp-2 md:text-base">
+                    {article.title}
+                  </h3>
+
+                  <p className="mt-2 text-sm leading-6 text-[#4d675f] line-clamp-2">{article.excerpt}</p>
+
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#edf1ee] pt-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-[#4d675f]">
+                      <Clock3 className="h-3.5 w-3.5 text-[#15803d]" />
+                      {article.readTime}
+                    </span>
+
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#15803d]">
+                      Read article
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                </div>
               </Link>
-            </div>
-
-            {supportingArticles.length > 0 ? (
-              <div className="grid gap-3 md:grid-cols-3">
-                {supportingArticles.map((article) => {
-                  const accent = getCategoryAccent(article.category)
-
-                  return (
-                    <Link
-                      key={article.id}
-                      href={`/health/${article.slug}`}
-                      className="group overflow-hidden rounded-[20px] border border-[#e5eee8] bg-white shadow-[0_8px_18px_rgba(15,35,24,0.025)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_12px_24px_rgba(15,35,24,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
-                    >
-                      <div className="relative h-40 overflow-hidden">
-                        <Image
-                          src={article.coverImage || DEFAULT_FALLBACK_IMAGE}
-                          alt={article.title}
-                          fill
-                          className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                          sizes="(max-width: 767px) 100vw, 33vw"
-                          unoptimized
-                        />
-                      </div>
-
-                      <div className="p-3.5">
-                        <div className="mb-2">
-                          <span
-                            className="inline-block rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-[0.12em]"
-                            style={{
-                              backgroundColor: accent.badge,
-                              color: accent.text,
-                            }}
-                          >
-                            {article.category}
-                          </span>
-                        </div>
-
-                        <h4 className="text-[15px] font-bold leading-snug text-[#0f2318] md:text-base">
-                          {article.title}
-                        </h4>
-
-                        <p className="mt-2 text-sm leading-6 text-[#4d675f] line-clamp-2">{article.excerpt}</p>
-
-                        <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#edf1ee] pt-3">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] text-[#4d675f]">
-                            <Clock3 className="h-3.5 w-3.5 text-[#15803d]" />
-                            {article.readTime}
-                          </span>
-
-                          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#15803d]">
-                            Read article
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </span>
-                        </div>
-                      </div>
-                    </Link>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="rounded-[20px] border border-dashed border-[#cfe0d5] bg-white p-4 text-sm text-[#4d675f]">
-                No articles in this category yet.
-              </div>
-            )}
-          </div>
-        </>
+            )
+          })}
+        </div>
       )}
+
+      {!loading && !error && nextCursor ? (
+        <div className="mt-5 flex flex-col items-center gap-2">
+          {loadMoreError ? (
+            <p role="status" className="text-sm text-[#8a3c32]">
+              Could not load more articles. Please try again.
+            </p>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void loadMoreArticles()}
+            disabled={loadingMore}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[#cfe0d5] bg-white px-5 py-2 text-sm font-semibold text-[#15803d] transition hover:border-[#15803d] hover:bg-[#f0fdf4] disabled:cursor-wait disabled:opacity-60"
+          >
+            {loadingMore ? 'Loading articles…' : loadMoreError ? 'Try again' : 'Load more articles'}
+            {!loadingMore ? <ArrowRight className="h-4 w-4" /> : null}
+          </button>
+        </div>
+      ) : null}
     </section>
   )
 }

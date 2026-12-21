@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
-import { normalizeDosageGuide } from "@/lib/dosage-guide";
-import { prisma } from "@/lib/prisma";
+import { getCachedPublicProduct } from "@/lib/public-product-cache";
 import { rateLimitRequest, RequestSecurityError } from "@/lib/request-security";
-
-export const dynamic = "force-dynamic";
 
 export async function GET(
   req: Request,
@@ -18,37 +15,17 @@ export async function GET(
   try {
     await rateLimitRequest(req, "product:detail", { limit: 120, windowMs: 60_000 });
 
-    const product = await prisma.product.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        category: true,
-        price: true,
-        quantity: true,
-        imageUrl: true,
-        dosage: true,
-        dosageGuide: true,
-        manufacturer: true,
-        prescriptionRequired: true,
-        activeListing: true,
-      },
-    });
+    const product = await getCachedPublicProduct(id);
 
     if (!product || !product.activeListing) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
     return NextResponse.json(
-      {
-        ...product,
-        price: parseFloat(product.price.toString()),
-        dosageGuide: normalizeDosageGuide(product.dosageGuide),
-      },
+      product,
       {
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          "Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
         },
       },
     );

@@ -22,6 +22,9 @@ export default function AdminOrdersNavLink({
     let cancelled = false;
 
     async function loadPendingCount() {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       try {
         const response = await fetch("/api/admin/orders/pending-count", {
           cache: "no-store",
@@ -40,11 +43,18 @@ export default function AdminOrdersNavLink({
     }
 
     void loadPendingCount();
-    const intervalId = window.setInterval(loadPendingCount, 60_000);
+    const intervalId = window.setInterval(loadPendingCount, 120_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadPendingCount();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 

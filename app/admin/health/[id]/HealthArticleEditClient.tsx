@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save, Image as ImageIcon, Loader2 } from "lucide-react";
 import Link from "next/link";
+import HealthArticleContentEditor from "@/components/HealthArticleContentEditor";
 
 type Article = {
   id: string;
@@ -27,7 +28,7 @@ export default function HealthArticleEditClient({
   const router = useRouter();
   const [article, setArticle] = useState<Article>(initialArticle);
   const [saving, setSaving] = useState(false);
-  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingCoverImage, setUploadingCoverImage] = useState(false);
   const [error, setError] = useState("");
 
   const handleSave = async () => {
@@ -55,36 +56,6 @@ export default function HealthArticleEditClient({
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadingImage(true);
-    setError("");
-
-    try {
-      const formData = new FormData();
-      formData.append("image", file);
-
-      const res = await fetch("/api/admin/health/upload-image", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.url) {
-        throw new Error(data.error ?? "Image upload failed.");
-      }
-
-      setArticle((current) => ({ ...current, coverImage: data.url }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Image upload failed");
-    } finally {
-      setUploadingImage(false);
     }
   };
 
@@ -146,12 +117,11 @@ export default function HealthArticleEditClient({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">Markdown Content</label>
-                <textarea
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">Article Content</label>
+                <HealthArticleContentEditor
                   value={article.content}
-                  onChange={(e) => setArticle({ ...article, content: e.target.value })}
+                  onChange={(content) => setArticle((current) => ({ ...current, content }))}
                   rows={15}
-                  className="w-full font-mono rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
               </div>
             </div>
@@ -187,14 +157,32 @@ export default function HealthArticleEditClient({
 
             <div>
               <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 transition">
-                {uploadingImage ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
-                {uploadingImage ? "Uploading..." : "Upload New Image"}
+                {uploadingCoverImage ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
+                {uploadingCoverImage ? "Uploading..." : "Upload New Image"}
                 <input
                   type="file"
                   accept="image/jpeg, image/png, image/webp"
                   className="hidden"
-                  onChange={handleImageUpload}
-                  disabled={uploadingImage}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingCoverImage(true);
+                    setError("");
+                    const formData = new FormData();
+                    formData.append("image", file);
+                    try {
+                      const response = await fetch("/api/admin/health/upload-image", { method: "POST", body: formData });
+                      const data = await response.json();
+                      if (!response.ok || !data.url) throw new Error(data.error ?? "Image upload failed.");
+                      setArticle((current) => ({ ...current, coverImage: data.url }));
+                    } catch (uploadError) {
+                      setError(uploadError instanceof Error ? uploadError.message : "Image upload failed.");
+                    } finally {
+                      setUploadingCoverImage(false);
+                      e.target.value = "";
+                    }
+                  }}
+                  disabled={uploadingCoverImage}
                 />
               </label>
               <p className="mt-2 text-center text-xs text-slate-500">

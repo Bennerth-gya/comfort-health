@@ -10,6 +10,7 @@ import { shouldUnoptimizeProductImage } from "@/lib/image-url";
 
 import CommunitySection from "@/components/CommunitySection";
 import HealthEducationTeaser from "@/components/HealthEducationTeaser";
+import WhatYouNeedSection from "@/components/WhatYouNeedSection";
 import {
   BriefcaseMedical,
   Sparkles,
@@ -20,17 +21,6 @@ import {
   BookOpen,
   MessageCircle,
 } from "lucide-react";
-
-// ── Need-based quick actions (problem-first, not category-first) ──
-const quickNeeds = [
-  { label: "First Aid", href: "/shop-page?q=first+aid", emoji: "🩹" },
-  { label: "Personal Care", href: "/shop-page?q=personal+care", emoji: "✨" },
-  { label: "Malaria", href: "/shop-page?q=malaria", emoji: "💊" },
-  { label: "Pain Relief", href: "/shop-page?q=pain+relief", emoji: "🌡️" },
-  { label: "Women's Care", href: "/shop-page?q=women", emoji: "🌸" },
-  { label: "Vitamins", href: "/shop-page?q=vitamins", emoji: "💪" },
-  { label: "Wound Care", href: "/shop-page?q=wound", emoji: "🩺" },
-];
 
 const POPULAR_PRODUCTS_LIMIT = 20;
 
@@ -298,32 +288,7 @@ async function HomeContent() {
       )}
 
       {/* 2. "What do you need today?" — need-based quick actions */}
-      <section className="pt-3 md:mx-auto md:max-w-7xl md:px-6 md:pt-5">
-        <div className="px-3 pb-1 md:px-0">
-          <p className="text-xs font-bold uppercase tracking-widest text-[#15803d]">What do you need today?</p>
-        </div>
-        <div
-          className="scrollbar-hide flex items-center gap-2.5 overflow-x-auto px-3 py-2 md:flex-wrap md:px-0"
-          aria-label="Browse by need"
-        >
-          {quickNeeds.map((need) => (
-            <Link
-              key={need.label}
-              href={need.href}
-              className="flex h-10 shrink-0 items-center gap-2 rounded-full border border-[#d1fae5] bg-white px-4 text-xs font-semibold text-[#0f2318] transition hover:border-[#15803d] hover:bg-[#f0fdf4] active:scale-[0.97]"
-            >
-              <span>{need.emoji}</span>
-              <span>{need.label}</span>
-            </Link>
-          ))}
-          <Link
-            href="/shop-page"
-            className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#d1fae5] bg-white px-4 text-xs font-semibold text-[#15803d] transition hover:border-[#15803d] active:scale-[0.97]"
-          >
-            Browse All <ArrowRight className="h-3 w-3" />
-          </Link>
-        </div>
-      </section>
+      <WhatYouNeedSection />
 
       {/* 3. Health Bundles (if any exist) */}
       {bundles.length > 0 && (
@@ -488,11 +453,11 @@ async function HomeContent() {
             <HeartPulse className="h-7 w-7 text-[#15803d]" />
             <div className="mt-6">
               <p className="text-xs font-bold uppercase tracking-widest text-[#15803d]">Real Help</p>
-              <p className="mt-1 text-[15px] font-bold leading-snug text-[#0f2318]">Pharmacist Support</p>
-              <p className="mt-1 text-xs text-gray-500">Chat directly with our pharmacist for guidance</p>
+              <p className="mt-1 text-[15px] font-bold leading-snug text-[#0f2318]">Talk to a Pharmacist</p>
+              <p className="mt-1 text-xs text-gray-500">Call or WhatsApp us for personal guidance</p>
             </div>
             <div className="mt-3 flex items-center gap-1 text-xs font-semibold text-[#15803d]">
-              Start chat <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+              Contact the pharmacist <ArrowRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
             </div>
           </Link>
         </div>

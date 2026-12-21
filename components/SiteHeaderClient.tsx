@@ -122,7 +122,7 @@ export default function SiteHeaderClient({ adminNode }: SiteHeaderClientProps) {
               )}
               <span className={`relative inline-flex h-2 w-2 rounded-full ${isPharmacyOpen ? 'bg-emerald-500' : 'bg-gray-400'}`} />
             </span>
-            Support
+            Talk to a Pharmacist
           </Link>
 
           {showDashboard && (

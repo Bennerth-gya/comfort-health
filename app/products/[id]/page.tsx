@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type DosageGuide } from "@/lib/dosage-guide";
-import { prisma } from "@/lib/prisma";
-import { getCachedPublicProduct } from "@/lib/public-product-cache";
+import {
+  getCachedPublicProduct,
+  getCachedRelatedPublicProducts,
+} from "@/lib/public-product-cache";
 import ProductDetailsClient from "@/app/products/ProductDetailsClient";
 import ProductCard from "@/app/components/ProductCard";
+
+export const revalidate = 1800;
 
 type ProductDetails = {
   id: string;
@@ -22,17 +26,7 @@ type ProductDetails = {
   activeListing: boolean;
 };
 
-type RelatedProduct = {
-  id: string;
-  name: string;
-  price: number;
-  imageUrl: string | null;
-  category: string | null;
-  prescriptionRequired: boolean;
-  quantity: number;
-  activeListing: boolean;
-  isFeatured: boolean;
-};
+type RelatedProduct = Awaited<ReturnType<typeof getCachedRelatedPublicProducts>>[number];
 
 export default async function ProductDetailsPage({
   params,
@@ -82,35 +76,11 @@ export default async function ProductDetailsPage({
     dosageGuide: product.dosageGuide,
   };
 
-  // Fetch related products from the same category (exclude self)
+  // Fetch related products from the same category (exclude self) via Data Cache
   let relatedProducts: RelatedProduct[] = [];
   if (product.category) {
     try {
-      const raw = await prisma.product.findMany({
-        where: {
-          category: product.category,
-          id: { not: id },
-          activeListing: true,
-          quantity: { gt: 0 },
-        },
-        select: {
-          id: true,
-          name: true,
-          price: true,
-          imageUrl: true,
-          category: true,
-          prescriptionRequired: true,
-          quantity: true,
-          activeListing: true,
-          isFeatured: true,
-        },
-        take: 6,
-        orderBy: [{ isFeatured: "desc" }, { createAt: "desc" }],
-      });
-      relatedProducts = raw.map((p) => ({
-        ...p,
-        price: parseFloat(p.price.toString()),
-      }));
+      relatedProducts = await getCachedRelatedPublicProducts(product.category, id);
     } catch {
       // Non-critical — just don't show related
     }

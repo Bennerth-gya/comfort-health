@@ -3,7 +3,12 @@ import { unstable_cache } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 
 const getCachedHealthArticles = unstable_cache(
-  async (category: string | undefined, featured: boolean, limit: number) => {
+  async (
+    category: string | undefined,
+    featured: boolean,
+    limit: number,
+    cursor: string | undefined,
+  ) => {
     const articles = await prisma.healthArticle.findMany({
       where: {
         isPublished: true,
@@ -26,8 +31,9 @@ const getCachedHealthArticles = unstable_cache(
         tags: true,
         createdAt: true,
       },
-      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
-      take: limit,
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     })
 
     return articles.map((article) => ({
@@ -48,24 +54,29 @@ export async function GET(req: NextRequest) {
     const rawCategory = searchParams.get('category')?.trim()
     const category = rawCategory ? rawCategory.slice(0, 80) : undefined
     const featured = searchParams.get('featured')
+    const cursor = searchParams.get('cursor')?.slice(0, 80) || undefined
     const parsedLimit = Number.parseInt(searchParams.get('limit') || '20', 10)
     const limit = Number.isFinite(parsedLimit)
       ? Math.min(Math.max(parsedLimit, 1), 50)
       : 20
 
-    const articles = await getCachedHealthArticles(
+    const results = await getCachedHealthArticles(
       category,
       featured === 'true',
       limit,
+      cursor,
     )
+    const hasMore = results.length > limit
+    const articles = hasMore ? results.slice(0, limit) : results
+    const nextCursor = hasMore ? articles.at(-1)?.id ?? null : null
 
     return NextResponse.json(
-      { articles },
+      { articles, nextCursor },
       {
         headers: {
           // Public article summaries; keep the stale window bounded so edits
           // become visible promptly even where CDN invalidation is unavailable.
-          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+          'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
         },
       },
     )

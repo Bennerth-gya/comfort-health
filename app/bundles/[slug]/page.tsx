@@ -7,6 +7,8 @@ import { CheckCircle, ArrowLeft, Package, MessageCircle, AlertCircle } from "luc
 import { prisma } from "@/lib/prisma";
 import AddBundleToCartButton from "./AddBundleToCartButton";
 
+export const revalidate = 1800;
+
 const getCachedBundle = unstable_cache(
   async (slug: string) => {
     const bundle = await prisma.bundle.findUnique({
@@ -45,7 +47,7 @@ const getCachedBundle = unstable_cache(
     };
   },
   ["public-bundle-detail"],
-  { revalidate: 600, tags: ["bundles", "products"] },
+  { revalidate: 3600, tags: ["bundles", "products"] },
 );
 
 async function getBundle(slug: string) {

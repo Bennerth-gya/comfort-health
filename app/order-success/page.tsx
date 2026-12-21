@@ -1,8 +1,7 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, ShoppingBag } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { shouldUnoptimizeProductImage } from "@/lib/image-url";
+import AnimatedReceiptPrinter from "@/components/AnimatedReceiptPrinter";
 
 export const dynamic = "force-dynamic";
 
@@ -45,56 +44,63 @@ export default async function OrderSuccessPage({ searchParams }: OrderSuccessPag
         </div>
 
         {order ? (
-          <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-6">
+          <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_320px] items-start">
+            <AnimatedReceiptPrinter
+              orderRef={order.id.slice(-6).toUpperCase()}
+              items={order.items.map((item) => ({
+                id: item.id,
+                name: item.name,
+                quantity: item.quantity,
+                unitPrice: Number(item.unitPrice),
+                lineTotal: Number(item.lineTotal),
+              }))}
+              total={Number(order.amount)}
+              customerName={order.customerName ?? order.email}
+              customerPhone={order.customerPhone ?? undefined}
+              customerAddress={order.customerAddress ?? undefined}
+              paymentMethod={
+                order.paymentMethod === "PAY_ON_DELIVERY"
+                  ? "Pay on Delivery"
+                  : order.paymentMethod
+              }
+              printedAt={order.createdAt.toISOString()}
+              startDelayMs={250}
+            />
+
+            <div className="space-y-4">
               <div className="rounded-[28px] border border-gray-200 bg-slate-50 p-6">
                 <p className="text-sm font-semibold text-slate-800">Order reference</p>
-                <p className="mt-3 break-all text-lg font-medium text-slate-900">{order.reference}</p>
-                <p className="mt-4 text-sm text-slate-600">Payment method: Pay on Delivery</p>
+                <p className="mt-2 break-all text-base font-medium text-slate-900">
+                  {order.reference}
+                </p>
+                <p className="mt-3 text-sm text-slate-600">
+                  Payment method:{" "}
+                  {order.paymentMethod === "PAY_ON_DELIVERY"
+                    ? "Pay on Delivery"
+                    : order.paymentMethod}
+                </p>
               </div>
 
-              <div className="rounded-[28px] border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-slate-900">Order summary</h2>
-                <div className="mt-5 space-y-4">
-                  {order.items.map((item) => (
-                    <div key={item.id} className="flex items-center gap-4 rounded-3xl bg-white p-4 shadow-sm">
-                      <div className="relative h-16 w-16 overflow-hidden rounded-3xl bg-slate-100">
-                        {item.imageUrl ? (
-                          <Image
-                            src={item.imageUrl}
-                            alt={item.name}
-                            fill
-                            unoptimized={shouldUnoptimizeProductImage(item.imageUrl)}
-                            className="object-cover"
-                          />
-                        ) : null}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
-                        <p className="mt-1 text-sm text-slate-600">Qty: {item.quantity}</p>
-                      </div>
-                      <div className="text-right text-sm text-slate-900">
-                        GHS {Number(item.lineTotal).toFixed(2)}
-                      </div>
-                    </div>
-                  ))}
+              <div className="rounded-[28px] border border-gray-200 bg-slate-50 p-6">
+                <div className="flex items-center gap-3 text-slate-900">
+                  <ShoppingBag className="h-5 w-5 text-emerald-700" />
+                  <span className="text-sm font-semibold">Total Amount</span>
                 </div>
+                <p className="mt-3 text-3xl font-semibold text-slate-950">
+                  GHS {Number(order.amount).toFixed(2)}
+                </p>
+                <p className="mt-3 text-sm text-slate-600 leading-relaxed">
+                  Customer: {order.customerName ?? order.email}
+                  <br />
+                  Phone: {order.customerPhone ?? "Not provided"}
+                  {order.customerAddress ? (
+                    <>
+                      <br />
+                      Address: {order.customerAddress}
+                    </>
+                  ) : null}
+                </p>
               </div>
-            </div>
-
-            <div className="rounded-[28px] border border-gray-200 bg-slate-50 p-6">
-              <div className="flex items-center gap-3 text-slate-900">
-                <ShoppingBag className="h-5 w-5" />
-                <span className="text-sm font-semibold">Total Amount</span>
-              </div>
-              <p className="mt-4 text-4xl font-semibold text-slate-950">
-                GHS {Number(order.amount).toFixed(2)}
-              </p>
-              <p className="mt-3 text-sm text-slate-600">
-                Customer: {order.customerName ?? order.email}
-                <br />
-                Phone: {order.customerPhone ?? "Not provided"}
-              </p>
             </div>
           </div>
         ) : null}

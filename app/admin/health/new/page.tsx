@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import HealthArticleContentEditor from "@/components/HealthArticleContentEditor";
 
 const CATEGORIES = [
   "Malaria",
@@ -339,14 +340,13 @@ export default function NewHealthArticlePage() {
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Article Content * <span className="font-normal text-slate-400">(supports markdown)</span>
                   </label>
-                  <textarea
-                    {...field("content")}
-                    rows={18}
+                  <HealthArticleContentEditor
+                    value={form.content}
+                    onChange={(content) => setForm((prev) => ({ ...prev, content }))}
                     placeholder={`# Article heading\n\nWrite your content here…\n\n## Section heading\n\nParagraph text.\n\n- Bullet point 1\n- Bullet point 2`}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 font-mono text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                   <p className="mt-1 text-xs text-slate-400">
-                    Use # headings, **bold**, - bullets
+                    Use # headings, **bold**, - bullets, and add images with the uploader below.
                   </p>
                 </div>
               </div>

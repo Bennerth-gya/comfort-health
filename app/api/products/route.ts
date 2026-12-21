@@ -3,7 +3,7 @@ import { rateLimitRequest, RequestSecurityError } from "@/lib/request-security";
 import { searchShopProducts } from "@/lib/shop-products";
 import { PublicProductListQuerySchema, validationMessage } from "@/lib/validation";
 
-export const dynamic = "force-dynamic";
+// Remove force-dynamic so Vercel CDN caches public s-maxage responses.
 
 export async function GET(req: Request) {
   try {
@@ -46,11 +46,10 @@ export async function GET(req: Request) {
       },
       {
         headers: {
-          // Search results: private (user-specific query), short TTL
-          // No-query listing: publicly cacheable for a short time
+          // Public catalog queries (including search) are safe to cache at the CDN.
           "Cache-Control": isSearchQuery
-            ? "private, no-store"
-            : "public, s-maxage=60, stale-while-revalidate=300",
+            ? "public, s-maxage=300, stale-while-revalidate=1800"
+            : "public, s-maxage=600, stale-while-revalidate=3600",
         },
       },
     );

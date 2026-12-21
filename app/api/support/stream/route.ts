@@ -4,16 +4,19 @@ import { prisma } from '@/lib/prisma'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const MAX_STREAM_MS = 45_000
+
 // Global SSE stream for the pharmacist dashboard
 // Delivers new conversations and messages across all conversations
 export async function GET(_req: NextRequest) {
   const encoder = new TextEncoder()
   let lastCheck = new Date()
-  let intervalId: ReturnType<typeof setInterval>
+  let intervalId: ReturnType<typeof setInterval> | undefined
+  let maxLifetimeTimer: ReturnType<typeof setTimeout> | undefined
 
   const stream = new ReadableStream({
     start(controller) {
-      controller.enqueue(encoder.encode('data: {"type":"connected"}\n\n'))
+      controller.enqueue(encoder.encode('retry: 15000\ndata: {"type":"connected"}\n\n'))
 
       intervalId = setInterval(async () => {
         try {
@@ -71,10 +74,20 @@ export async function GET(_req: NextRequest) {
         } catch (error) {
           console.error('Global SSE stream error:', error)
         }
-      }, 3000)
+      }, 5000)
+
+      maxLifetimeTimer = setTimeout(() => {
+        if (intervalId) clearInterval(intervalId)
+        try {
+          controller.close()
+        } catch {
+          // Stream already closed
+        }
+      }, MAX_STREAM_MS)
     },
     cancel() {
-      clearInterval(intervalId)
+      if (intervalId) clearInterval(intervalId)
+      if (maxLifetimeTimer) clearTimeout(maxLifetimeTimer)
     },
   })
 

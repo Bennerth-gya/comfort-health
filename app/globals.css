@@ -134,3 +134,107 @@ a {
   50%  { transform: translateX(0%); }
   100% { transform: translateX(100%); }
 }
+
+@keyframes receipt-paper-emerge {
+  from {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes receipt-line-print {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+    clip-path: inset(0 0 100% 0);
+    background-color: rgba(74, 222, 128, 0.14);
+  }
+  45% {
+    opacity: 0.8;
+    transform: translateY(-2px);
+    clip-path: inset(0 0 25% 0);
+    background-color: rgba(74, 222, 128, 0.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+    background-color: transparent;
+  }
+}
+
+@keyframes receipt-head-scan {
+  0% {
+    transform: translateX(-20%);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateX(220%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-20%);
+    opacity: 0.45;
+  }
+}
+
+@keyframes receipt-stamp-pop {
+  0% {
+    opacity: 0;
+    transform: scale(1.25) rotate(-8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.96) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+}
+
+.receipt-paper-emerge {
+  animation: receipt-paper-emerge 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.receipt-line-print {
+  animation: receipt-line-print 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.receipt-head-scan {
+  animation: receipt-head-scan 850ms ease-in-out infinite;
+}
+
+.receipt-stamp-pop {
+  animation: receipt-stamp-pop 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes need-ambient-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6px, -8px, 0) scale(1.06);
+  }
+}
+
+.need-ambient-float {
+  animation: need-ambient-float 6s ease-in-out infinite;
+}
+
+@keyframes swipe-hint-nudge {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+.swipe-hint-nudge {
+  animation: swipe-hint-nudge 1.8s ease-in-out infinite;
+}

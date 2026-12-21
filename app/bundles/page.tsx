@@ -216,7 +216,7 @@ export default async function BundlesPage() {
               Browse All Products
             </Link>
             <Link href="/support" className="inline-flex h-9 items-center gap-2 rounded-full border border-[#15803d] px-4 text-sm font-semibold text-[#15803d]">
-              Ask Pharmacist
+              Call or WhatsApp a Pharmacist
             </Link>
           </div>
         </div>

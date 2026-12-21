@@ -96,7 +96,7 @@ export default function MobileTopBar() {
             { href: "/student-essentials", label: "Health Essentials" },
             { href: "/bundles", label: "Bundles" },
             { href: "/health", label: "Health Hub" },
-            { href: "/support", label: "Pharmacist Support" },
+            { href: "/support", label: "Talk to a Pharmacist" },
             { href: "/ai-guide", label: "Ask Comfort AI" },
             { href: "/about", label: "About Us" },
           ].map(({ href, label }) => (

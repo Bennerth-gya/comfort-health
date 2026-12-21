@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-
-export const dynamic = "force-dynamic";
+import { getCachedPublicBundleBySlug } from "@/lib/public-product-cache";
 
 export async function GET(
   _req: Request,
@@ -10,63 +8,17 @@ export async function GET(
   try {
     const { slug } = await params;
 
-    const bundle = await prisma.bundle.findUnique({
-      where: { slug, isActive: true },
-      include: {
-        items: {
-          orderBy: { sortOrder: "asc" },
-          include: {
-            product: {
-              select: {
-                id: true,
-                name: true,
-                price: true,
-                imageUrl: true,
-                category: true,
-                quantity: true,
-                description: true,
-                activeListing: true,
-              },
-            },
-          },
-        },
-      },
-    });
+    const bundle = await getCachedPublicBundleBySlug(slug);
 
     if (!bundle) {
       return NextResponse.json({ error: "Bundle not found" }, { status: 404 });
     }
 
     return NextResponse.json(
-      {
-        bundle: {
-          id: bundle.id,
-          name: bundle.name,
-          slug: bundle.slug,
-          description: bundle.description,
-          imageUrl: bundle.imageUrl,
-          price: Number(bundle.price),
-          compareAt: bundle.compareAt ? Number(bundle.compareAt) : null,
-          isFeatured: bundle.isFeatured,
-          category: bundle.category,
-          items: bundle.items.map((item) => ({
-            id: item.id,
-            quantity: item.quantity,
-            product: {
-              id: item.product.id,
-              name: item.product.name,
-              price: Number(item.product.price),
-              imageUrl: item.product.imageUrl,
-              category: item.product.category,
-              description: item.product.description,
-              inStock: item.product.quantity > 0 && item.product.activeListing,
-            },
-          })),
-        },
-      },
+      { bundle },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+          "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600",
         },
       },
     );

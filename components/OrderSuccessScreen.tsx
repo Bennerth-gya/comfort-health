@@ -5,18 +5,17 @@ import { useRouter } from "next/navigation";
 import {
   CheckCircle,
   Phone,
-  Clock,
-  MapPin,
-  ShoppingBag,
   MessageCircle,
   ChevronRight,
 } from "lucide-react";
+import AnimatedReceiptPrinter, { type ReceiptItem } from "@/components/AnimatedReceiptPrinter";
 
 export interface OrderSuccessResult {
   orderId: string;
   orderRef: string;
   total: number;
   estimatedTime: string;
+  items?: ReceiptItem[];
 }
 
 export interface OrderSuccessForm {
@@ -105,96 +104,24 @@ export default function OrderSuccessScreen({ orderResult, form }: OrderSuccessSc
       {/* Main content */}
       <div className="flex-1 px-4 py-5 flex flex-col gap-4 max-w-lg mx-auto w-full pb-8">
 
-        {/* WHAT HAPPENS NEXT */}
+        {/* Animated Receipt Printer */}
         <div
-          className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden transition-all duration-500"
+          className="transition-all duration-500"
           style={{
-            transform: step >= 2 ? "translateY(0)" : "translateY(16px)",
-            opacity: step >= 2 ? 1 : 0,
-            transitionDelay: "300ms",
+            transform: step >= 1 ? "translateY(0)" : "translateY(16px)",
+            opacity: step >= 1 ? 1 : 0,
+            transitionDelay: "250ms",
           }}
         >
-          <div className="px-4 py-3 bg-[#f0fdf4] border-b border-[#e0f2e9]">
-            <p className="font-bold text-[#0f2318] text-[14px]">What happens next</p>
-          </div>
-
-          <div className="px-4 py-4">
-            {/* Step 1 — Call */}
-            <div className="flex gap-3 mb-4">
-              <div className="flex flex-col items-center">
-                <div className="w-8 h-8 bg-[#15803d] rounded-full flex items-center justify-center flex-shrink-0">
-                  <Phone size={14} color="white" />
-                </div>
-                <div className="w-0.5 h-6 bg-[#bbf7d0] mt-1" />
-              </div>
-              <div className="pb-4">
-                <p className="font-bold text-[#0f2318] text-[13px] leading-tight">
-                  We will call you to confirm
-                </p>
-                <p className="text-gray-500 text-[12px] mt-0.5 leading-relaxed">
-                  Our pharmacist will call{" "}
-                  <span className="font-bold text-[#0f2318]">{form.customerPhone}</span>{" "}
-                  shortly to verify your order before we dispatch it.
-                </p>
-              </div>
-            </div>
-
-            {/* Step 2 — Prepare */}
-            <div className="flex gap-3 mb-4">
-              <div className="flex flex-col items-center">
-                <div className="w-8 h-8 bg-[#15803d] rounded-full flex items-center justify-center flex-shrink-0">
-                  <ShoppingBag size={14} color="white" />
-                </div>
-                <div className="w-0.5 h-6 bg-[#bbf7d0] mt-1" />
-              </div>
-              <div className="pb-4">
-                <p className="font-bold text-[#0f2318] text-[13px] leading-tight">
-                  We prepare your order
-                </p>
-                <p className="text-gray-500 text-[12px] mt-0.5 leading-relaxed">
-                  Once confirmed, our pharmacist carefully packs your medications for delivery.
-                </p>
-              </div>
-            </div>
-
-            {/* Step 3 — Deliver */}
-            <div className="flex gap-3 mb-4">
-              <div className="flex flex-col items-center">
-                <div className="w-8 h-8 bg-[#15803d] rounded-full flex items-center justify-center flex-shrink-0">
-                  <Clock size={14} color="white" />
-                </div>
-                <div className="w-0.5 h-6 bg-[#bbf7d0] mt-1" />
-              </div>
-              <div className="pb-4">
-                <p className="font-bold text-[#0f2318] text-[13px] leading-tight">
-                  Delivered in {orderResult.estimatedTime}
-                </p>
-                <p className="text-gray-500 text-[12px] mt-0.5 leading-relaxed">
-                  Your order is delivered discreetly to your location.
-                </p>
-              </div>
-            </div>
-
-            {/* Step 4 — Pay */}
-            <div className="flex gap-3">
-              <div className="flex flex-col items-center">
-                <div className="w-8 h-8 bg-[#15803d] rounded-full flex items-center justify-center flex-shrink-0">
-                  <MapPin size={14} color="white" />
-                </div>
-              </div>
-              <div>
-                <p className="font-bold text-[#0f2318] text-[13px] leading-tight">Pay on arrival</p>
-                <p className="text-gray-500 text-[12px] mt-0.5 leading-relaxed">
-                  Pay{" "}
-                  <span className="font-bold text-[#15803d]">
-                    GHS {orderResult.total.toFixed(2)}
-                  </span>{" "}
-                  in cash when your order arrives at{" "}
-                  <span className="font-semibold text-[#0f2318]">{form.customerAddress}</span>
-                </p>
-              </div>
-            </div>
-          </div>
+          <AnimatedReceiptPrinter
+            orderRef={orderResult.orderRef}
+            items={orderResult.items ?? []}
+            total={orderResult.total}
+            customerName={form.customerName}
+            customerPhone={form.customerPhone}
+            customerAddress={form.customerAddress}
+            startDelayMs={500}
+          />
         </div>
 
         {/* Keep phone nearby alert */}

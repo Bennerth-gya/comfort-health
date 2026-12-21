@@ -98,6 +98,14 @@ export default function CheckoutPage() {
         }),
       });
 
+      const fallbackItems = cart.map((item) => ({
+        id: item.id,
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: item.price,
+        lineTotal: Number((item.price * item.quantity).toFixed(2)),
+      }));
+
       const data = (await res.json()) as { error?: string } & Partial<OrderSuccessResult>;
 
       if (!res.ok || !data.orderId || !data.orderRef || typeof data.total !== "number" || !data.estimatedTime) {
@@ -111,6 +119,7 @@ export default function CheckoutPage() {
         orderRef: data.orderRef,
         total: data.total,
         estimatedTime: data.estimatedTime,
+        items: Array.isArray(data.items) && data.items.length > 0 ? data.items : fallbackItems,
       });
       setStatus("success");
       clearCart();

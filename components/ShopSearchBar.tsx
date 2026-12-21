@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, Search, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -38,9 +38,21 @@ type SearchState =
   | { status: "error"; message: string };
 
 const PAGE_SIZE = 48;
-const LIVE_SEARCH_DELAY_MS = 80;
+const LIVE_SEARCH_DELAY_MS = 300;
+const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+
+const clientSearchCache = new Map<
+  string,
+  { products: ShopProduct[]; total: number; expiresAt: number }
+>();
 
 async function fetchProducts(query: string, signal: AbortSignal) {
+  const cacheKey = query.toLowerCase();
+  const cached = clientSearchCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { products: cached.products, total: cached.total };
+  }
+
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   params.set("limit", String(PAGE_SIZE));
@@ -50,10 +62,16 @@ async function fetchProducts(query: string, signal: AbortSignal) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? "Failed to fetch products");
   }
-  return res.json() as Promise<{
+  const data = (await res.json()) as {
     products: ShopProduct[];
     total: number;
-  }>;
+  };
+  clientSearchCache.set(cacheKey, {
+    products: data.products,
+    total: data.total,
+    expiresAt: Date.now() + CLIENT_CACHE_TTL_MS,
+  });
+  return data;
 }
 
 function EmptyState({ query }: { query: string }) {
@@ -209,15 +227,17 @@ function ProductGrid({
  * The URL is kept in sync so the page is shareable and bookmarkable.
  */
 export default function ShopSearchBar({
-  initialQuery = "",
+  initialQuery,
   initialProducts = [],
   initialTotal = 0,
   className = "",
 }: ShopSearchBarProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const resolvedInitialQuery = (initialQuery ?? searchParams.get("q") ?? "").trim().slice(0, 100);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [inputValue, setInputValue] = useState(initialQuery);
+  const [inputValue, setInputValue] = useState(resolvedInitialQuery);
   const [searchState, setSearchState] = useState<SearchState>({ status: "idle" });
 
   const debouncedQuery = useDebounce(inputValue.trim(), LIVE_SEARCH_DELAY_MS);
@@ -295,7 +315,7 @@ export default function ShopSearchBar({
     // initial fetch (SSR data is already showing). Otherwise always fetch
     // so the client loads products itself (fast-shell pattern).
     const hasSSRData = initialProducts.length > 0;
-    if (hasSSRData && searchState.status === "idle" && debouncedQuery === initialQuery) {
+    if (hasSSRData && searchState.status === "idle" && debouncedQuery === resolvedInitialQuery) {
       return;
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect

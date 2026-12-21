@@ -15,7 +15,9 @@ export async function GET(request: Request) {
         { price: "asc" },
         { createAt: "desc" },
       ],
-      take: 100,
+      // CartCrossSell renders at most eight after excluding items already in
+      // the cart. Keep a bounded cushion without sending the full catalogue.
+      take: 24,
       select: {
         id: true,
         name: true,
@@ -32,8 +34,8 @@ export async function GET(request: Request) {
       })),
       {
         headers: {
-          // 5-min CDN edge cache and bounded 10-min stale window
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+          // 15-min CDN edge cache and 1-hr stale window
+          "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
         },
       },
     );

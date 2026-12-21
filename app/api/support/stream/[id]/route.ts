@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const MAX_STREAM_MS = 45_000
+
 export async function GET(
   _req: NextRequest,
   ctx: RouteContext<'/api/support/stream/[id]'>
@@ -12,12 +14,13 @@ export async function GET(
   const encoder = new TextEncoder()
   let lastMessageId: string | null = null
   let lastStatus: string | null = null
-  let intervalId: ReturnType<typeof setInterval>
+  let intervalId: ReturnType<typeof setInterval> | undefined
+  let maxLifetimeTimer: ReturnType<typeof setTimeout> | undefined
 
   const stream = new ReadableStream({
     start(controller) {
       // Confirm connection
-      controller.enqueue(encoder.encode('data: {"type":"connected"}\n\n'))
+      controller.enqueue(encoder.encode('retry: 15000\ndata: {"type":"connected"}\n\n'))
 
       intervalId = setInterval(async () => {
         try {
@@ -57,10 +60,20 @@ export async function GET(
         } catch (error) {
           console.error('SSE stream error:', error)
         }
-      }, 2000)
+      }, 5000)
+
+      maxLifetimeTimer = setTimeout(() => {
+        if (intervalId) clearInterval(intervalId)
+        try {
+          controller.close()
+        } catch {
+          // Stream already closed
+        }
+      }, MAX_STREAM_MS)
     },
     cancel() {
-      clearInterval(intervalId)
+      if (intervalId) clearInterval(intervalId)
+      if (maxLifetimeTimer) clearTimeout(maxLifetimeTimer)
     },
   })
 

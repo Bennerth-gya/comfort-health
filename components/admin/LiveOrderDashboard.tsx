@@ -92,57 +92,80 @@ export default function LiveOrderDashboard() {
   const [riderForm, setRiderForm] = useState({ name: "", phone: "", apiKey: "" });
   const [showRiderModal, setShowRiderModal] = useState(false);
   const [filter, setFilter] = useState<FilterKey>("ACTIVE");
-  const eventSourceRef = useRef<EventSource | null>(null);
+  const lastPendingCountRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const connect = () => {
-      const eventSource = new EventSource("/api/admin/orders/stream");
-      eventSourceRef.current = eventSource;
+    let cancelled = false;
 
-      eventSource.onopen = () => setIsConnected(true);
+    const fetchOrders = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
 
-      eventSource.onmessage = (event) => {
-        const data = JSON.parse(event.data) as {
-          type?: string;
-          orders?: AdminOrderRecord[];
-          pendingCount?: number;
-          hasNewOrder?: boolean;
-        };
-
-        if (data.type !== "orders_update") {
+      try {
+        const res = await fetch("/api/admin/orders/stream?mode=json", {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (!cancelled) setIsConnected(false);
           return;
         }
 
-        setOrders(data.orders ?? []);
-        setPendingCount(data.pendingCount ?? 0);
+        const data = (await res.json()) as {
+          type?: string;
+          orders?: AdminOrderRecord[];
+          pendingCount?: number;
+        };
 
-        if (data.hasNewOrder) {
+        if (cancelled || data.type !== "orders_update") {
+          return;
+        }
+
+        const nextPending = data.pendingCount ?? 0;
+        const prevPending = lastPendingCountRef.current;
+        const hasNewOrder = prevPending !== null && nextPending > prevPending;
+        lastPendingCountRef.current = nextPending;
+
+        setIsConnected(true);
+        setOrders(data.orders ?? []);
+        setPendingCount(nextPending);
+
+        if (hasNewOrder) {
           playAlertTone();
           setHasAlert(true);
 
           if (typeof Notification !== "undefined" && Notification.permission === "granted") {
             new Notification("New Comfort Health order", {
-              body: `${data.pendingCount ?? 0} order(s) waiting for confirmation`,
+              body: `${nextPending} order(s) waiting for confirmation`,
             });
           }
         }
-      };
-
-      eventSource.onerror = () => {
-        setIsConnected(false);
-        eventSource.close();
-        window.setTimeout(connect, 3000);
-      };
+      } catch {
+        if (!cancelled) setIsConnected(false);
+      }
     };
 
-    connect();
+    void fetchOrders();
+
+    const intervalId = window.setInterval(() => {
+      void fetchOrders();
+    }, 20_000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void fetchOrders();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
       void Notification.requestPermission();
     }
 
     return () => {
-      eventSourceRef.current?.close();
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
