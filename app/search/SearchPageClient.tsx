@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Clock3, PackageSearch, Search, X } from "lucide-react";
+import { ArrowLeft, Clock3, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import ProductCard from "@/app/components/ProductCard";
@@ -128,8 +128,11 @@ export default function SearchPageClient({
       current.searchParams.delete("q");
     }
 
-    router.replace(current.pathname + current.search, { scroll: false });
-  }, [debouncedQuery, router]);
+    // Keep shareable search URLs in sync without navigating the server page.
+    // Search results are already fetched by the client below; router.replace
+    // would also rerun the server-side search for every debounced keystroke.
+    window.history.replaceState(null, "", current.pathname + current.search);
+  }, [debouncedQuery]);
 
   const runSearch = useCallback((nextQuery: string) => {
     if (!nextQuery) {
@@ -238,7 +241,7 @@ export default function SearchPageClient({
         {hasSearchHint && (
           <div className="px-3 pb-3 text-[12px] text-[#92400e] bg-[#fffbeb] border-y border-[#fde68a]">
             <div className="flex flex-wrap items-center gap-2">
-              <span>💊 Can't find "{typedQuery}"?</span>
+              <span>💊 Can&apos;t find “{typedQuery}”?</span>
               <button
                 type="button"
                 onClick={() => router.push(`/search?q=${encodeURIComponent(typedQuery)}`)}

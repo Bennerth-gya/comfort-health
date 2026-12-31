@@ -392,26 +392,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── Send SMS notification to Admin ──────────────────────────────────────
+    // ── Send SMS notifications to Admin and Customer ────────────────────────
     const adminSmsPhone =
       process.env.ADMIN_SMS_PHONE ||
       process.env.ADMIN_WHATSAPP ||
       process.env.NEXT_PUBLIC_PHARMACY_PHONE;
 
-    if (adminSmsPhone && (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY)) {
-      const smsMessage =
-        `🛍️ NEW COD ORDER #${orderRef}\n` +
-        `Customer: ${customerName.trim()}\n` +
-        `Phone: ${cleanPhone}\n` +
-        `Items: ${orderItems.map((i) => `${i.name} x${i.quantity}`).join(", ")}\n` +
-        `Total: GHS ${total.toFixed(2)}\n` +
-        `Address: ${customerAddress.trim()}`;
+    if (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY) {
+      const smsTasks: Promise<boolean>[] = [];
 
-      // Keep the invocation alive until the provider acknowledges the request.
-      const sent = await sendSMS(adminSmsPhone, smsMessage);
-      if (!sent) {
-        console.warn("Admin SMS was not accepted; check SMS configuration and provider status.");
+      if (adminSmsPhone) {
+        const adminSmsMessage =
+          `🛍️ NEW COD ORDER #${orderRef}\n` +
+          `Customer: ${customerName.trim()}\n` +
+          `Phone: ${cleanPhone}\n` +
+          `Items: ${orderItems.map((i) => `${i.name} x${i.quantity}`).join(", ")}\n` +
+          `Total: GHS ${total.toFixed(2)}\n` +
+          `Address: ${customerAddress.trim()}`;
+
+        smsTasks.push(sendSMS(adminSmsPhone, adminSmsMessage));
+      } else {
+        console.info("Admin SMS recipient is not configured; skipping admin SMS notification.");
       }
+
+      const customerSmsMessage =
+        `Comfort Health: Hi ${firstName}, order #${orderRef} is received. ` +
+        `Total GHS ${total.toFixed(2)}. Pay on delivery. We will call to confirm.`;
+      smsTasks.push(sendSMS(cleanPhone, customerSmsMessage));
+
+      const smsResults = await Promise.allSettled(smsTasks);
+      if (smsResults.some((result) => result.status === "rejected" || !result.value)) {
+        console.warn("One or more order SMS notifications were not accepted; check SMS configuration and provider status.");
+      }
+    } else {
+      console.info("SMS provider is not configured; skipping order SMS notifications.");
     }
 
     return NextResponse.json({

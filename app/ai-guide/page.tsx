@@ -1,24 +1,140 @@
 "use client";
 
+import "./ai-guide.css";
+
 import {
-  ArrowLeft,
-  HeartPulse,
-  Mic,
-  Send,
-  ShoppingCart,
-  Phone,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+  createContext,
+  cloneElement,
+  isValidElement,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useCart } from "@/app/context/cartContext";
 import { shouldUnoptimizeProductImage } from "@/lib/image-url";
-import { useSession } from "next-auth/react";
 import PharmacyCallChooser from "@/components/PharmacyCallChooser";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  ChevronDown,
+  Heart,
+  HeartPulse,
+  Leaf,
+  Menu,
+  Mic,
+  Pill,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Stethoscope,
+  Thermometer,
+  Wind,
+  X,
+  Zap,
+} from "lucide-react";
 
-type MessageRole = "user" | "assistant";
+type DialogContextValue = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+};
+
+const DialogContext = createContext<DialogContextValue | null>(null);
+
+function Dialog({
+  open = false,
+  onOpenChange = () => {},
+  children,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <DialogContext.Provider value={{ open, onOpenChange }}>{children}</DialogContext.Provider>
+  );
+}
+
+function DialogTrigger({
+  asChild = false,
+  children,
+}: {
+  asChild?: boolean;
+  children: ReactNode;
+}) {
+  const context = useContext(DialogContext);
+  if (asChild && isValidElement(children)) {
+    const trigger = children as ReactElement<{
+      onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+    }>;
+    return cloneElement(trigger, {
+      onClick: (event: MouseEvent<HTMLButtonElement>) => {
+        trigger.props.onClick?.(event);
+        context?.onOpenChange(true);
+      },
+    });
+  }
+  return (
+    <button type="button" onClick={() => context?.onOpenChange(true)}>
+      {children}
+    </button>
+  );
+}
+
+function DialogContent({
+  children,
+  className,
+  side,
+}: {
+  children: ReactNode;
+  className?: string;
+  side?: "left" | "right" | "top" | "bottom";
+}) {
+  const context = useContext(DialogContext);
+  if (!context?.open) return null;
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 1000,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: side === "left" ? "flex-start" : "center",
+        background: "rgba(24, 35, 31, 0.42)",
+      }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) context.onOpenChange(false);
+      }}
+    >
+      <div role="dialog" aria-modal="true" className={className}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function DialogTitle({ children }: { children: ReactNode }) {
+  return <div role="heading" aria-level={2}>{children}</div>;
+}
+
+function DialogDescription({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={className}>{children}</p>;
+}
+
+const Sheet = Dialog;
+const SheetContent = DialogContent;
+const SheetDescription = DialogDescription;
+const SheetTitle = DialogTitle;
+const SheetTrigger = DialogTrigger;
 
 type RecommendedProduct = {
   id: string;
@@ -29,630 +145,218 @@ type RecommendedProduct = {
   prescriptionRequired?: boolean | null;
   reason: string;
 };
-
 type Message = {
-  id: string;
-  role: MessageRole;
+  id: number;
+  role: "user" | "assistant";
   content: string;
+  time: string;
   recommendations?: RecommendedProduct[];
-  timestamp: Date;
 };
-
-type AiGuideResponse = {
-  message?: string;
-  recommendations?: RecommendedProduct[];
-  error?: string;
-};
-
-type SpeechRecognitionResultLike = {
-  isFinal?: boolean;
-  [index: number]: {
-    transcript?: string;
-  } | undefined;
-};
-
-type SpeechRecognitionEventLike = {
-  resultIndex?: number;
-  results: {
-    length: number;
-    [index: number]: SpeechRecognitionResultLike | undefined;
-  };
-};
-
-type SpeechRecognitionErrorEventLike = {
-  error?: string;
-};
-
-type SpeechRecognitionLike = {
-  continuous: boolean;
+type Recognition = {
   lang: string;
   interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onresult:
+    | ((event: {
+        results: { [index: number]: { [index: number]: { transcript: string } } };
+      }) => void)
+    | null;
+  addEventListener: (type: "error", listener: () => void) => void;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
   abort: () => void;
 };
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
-
-type TranscriptionResponse = {
-  text?: string;
-  error?: string;
-};
-
-const OPENING_MESSAGE: Message = {
-  id: "opening-message",
-  role: "assistant",
-  content:
-    "Hi, I'm Comfort AI. Tell me what's bothering you and I'll help you explore suitable options from our pharmacy.\n\nWhat would you like help with today?",
-  timestamp: new Date(0),
-};
-
-const QUICK_QUESTIONS = [
-  "I have a headache",
-  "Fever and chills",
-  "Stomach pain",
-  "Cough and cold",
-  "I need vitamins",
-  "I feel weak",
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => Recognition;
+    webkitSpeechRecognition?: new () => Recognition;
+  }
+}
+const topics = [
+  {
+    title: "Headache",
+    detail: "Find a little relief",
+    question: "I have a headache",
+    icon: HeartPulse,
+    tone: "sage",
+  },
+  {
+    title: "Fever & chills",
+    detail: "Feel like yourself again",
+    question: "Fever and chills",
+    icon: Thermometer,
+    tone: "peach",
+  },
+  {
+    title: "Stomach pain",
+    detail: "A calmer, happier tummy",
+    question: "Stomach pain",
+    icon: Leaf,
+    tone: "sand",
+  },
+  {
+    title: "Cough & cold",
+    detail: "Breathe a little easier",
+    question: "Cough and cold",
+    icon: Wind,
+    tone: "blue",
+  },
+  {
+    title: "Vitamins & wellness",
+    detail: "Support your everyday",
+    question: "I need vitamins",
+    icon: Pill,
+    tone: "lavender",
+  },
+  {
+    title: "Feeling weak",
+    detail: "Get your energy back",
+    question: "I feel weak",
+    icon: Zap,
+    tone: "pink",
+  },
 ];
 
-const DISCLAIMER_SESSION_KEY = "disclaimer_seen";
-const AUDIO_MIME_TYPE_OPTIONS = [
-  "audio/webm;codecs=opus",
-  "audio/webm",
-  "audio/ogg;codecs=opus",
-  "audio/ogg",
-  "audio/mp4",
-];
-const MAX_RECORDED_AUDIO_MS = 20_000;
-
-function createId(prefix: string) {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function getStringCandidate(value: unknown) {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function userInitials(user: unknown) {
-  if (!user || typeof user !== "object") {
-    return "U";
-  }
-
-  const record = user as Record<string, unknown>;
-  const primaryEmail = record.primaryEmail;
-  const emailFromObject =
-    primaryEmail && typeof primaryEmail === "object" && "email" in primaryEmail
-      ? getStringCandidate((primaryEmail as { email?: unknown }).email)
-      : null;
-
-  const value =
-    getStringCandidate(record.displayName) ??
-    getStringCandidate(record.name) ??
-    emailFromObject ??
-    getStringCandidate(record.email) ??
-    getStringCandidate(record.primary_email);
-
-  if (!value) {
-    return "U";
-  }
-
-  const namePart = value.includes("@") ? value.split("@")[0] ?? value : value;
-  const parts = namePart
-    .split(/[\s._-]+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-  if (parts.length >= 2) {
-    return `${parts[0]?.[0] ?? ""}${parts[1]?.[0] ?? ""}`.toUpperCase();
-  }
-
-  return namePart.slice(0, 2).toUpperCase();
-}
-
-function categoryEmoji(category?: string | null) {
-  const value = (category ?? "").toLowerCase();
-
-  if (value.includes("vitamin") || value.includes("supplement")) return "💊";
-  if (value.includes("cold") || value.includes("flu") || value.includes("cough")) return "🤧";
-  if (value.includes("pain")) return "🩹";
-  if (value.includes("stomach") || value.includes("digest")) return "🌿";
-  return "💚";
-}
-
-function formatPrice(price: number) {
-  return `GHS ${Number(price || 0).toFixed(2)}`;
-}
-
-function supportedAudioMimeType() {
-  if (typeof MediaRecorder === "undefined") {
-    return "";
-  }
-
+function Brand({ small = false }: { small?: boolean }) {
   return (
-    AUDIO_MIME_TYPE_OPTIONS.find((mimeType) =>
-      MediaRecorder.isTypeSupported(mimeType),
-    ) ?? ""
+    <div className={`brand ${small ? "brand-small" : ""}`}>
+      <span className="brand-mark">
+        <HeartPulse size={22} strokeWidth={1.7} />
+      </span>
+      <span>
+        comfort<span className="brand-ai"> AI</span>
+        <span className="brand-subtitle">A little care. A lot of comfort.</span>
+      </span>
+    </div>
   );
 }
-
-function audioFileExtension(mimeType: string) {
-  const type = mimeType.toLowerCase().split(";")[0]?.trim();
-
-  if (type === "audio/ogg") return "ogg";
-  if (type === "audio/mp4") return "mp4";
-  if (type === "audio/wav") return "wav";
-  if (type === "audio/mpeg" || type === "audio/mp3") return "mp3";
-  return "webm";
+function Navigation({ onNew }: { onNew: () => void }) {
+  return (
+    <>
+      <button className="new-chat" onClick={onNew}>
+        <Plus size={17} /> New conversation <span>↗</span>
+      </button>
+      <p className="nav-label">YOUR WELLNESS SPACE</p>
+      <nav className="side-nav" aria-label="Main navigation">
+        <button className="nav-item active" aria-current="page" onClick={onNew}>
+          <Sparkles size={18} /> Comfort AI <span className="mini-tag">AI</span>
+        </button>
+        <button className="nav-item" onClick={() => (window.location.href = "/shop")}>
+          <ShoppingBag size={18} /> Browse pharmacy <ArrowRight size={14} className="nav-arrow" />
+        </button>
+        <PharmacyCallChooser className="nav-item"><Stethoscope size={18} /> Talk to a pharmacist</PharmacyCallChooser>
+      </nav>
+      <div className="sidebar-bottom">
+        <div className="care-card">
+          <span className="care-icon">
+            <Heart size={19} />
+          </span>
+          <h3>Real people. Real care.</h3>
+          <p>Sometimes, a conversation with a pharmacist is all you need.</p>
+          <PharmacyCallChooser className="care-link">Let’s talk <ArrowRight size={14} /></PharmacyCallChooser>
+          <Leaf className="care-leaf" size={84} strokeWidth={0.7} />
+        </div>
+        <button className="back-shop" onClick={() => (window.location.href = "/")}>
+          <ArrowLeft size={15} /> Back to pharmacy
+        </button>
+        <div className="profile">
+          <span className="profile-avatar">Y</span>
+          <div>
+            <strong>Your wellness space</strong>
+            <small>Take care of yourself</small>
+          </div>
+          <Heart size={15} />
+        </div>
+      </div>
+    </>
+  );
 }
-
-function getSpeechRecognitionConstructor() {
-  const speechWindow = window as Window & {
-    SpeechRecognition?: SpeechRecognitionConstructor;
-    webkitSpeechRecognition?: SpeechRecognitionConstructor;
-  };
-
-  return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-}
-
-function mergeVoiceText(base: string, transcript: string) {
-  const normalizedTranscript = transcript.replace(/\s+/g, " ").trim();
-  const normalizedBase = base.replace(/\s+/g, " ").trim();
-
-  if (!normalizedBase) {
-    return normalizedTranscript;
-  }
-
-  if (!normalizedTranscript) {
-    return normalizedBase;
-  }
-
-  return `${normalizedBase} ${normalizedTranscript}`.trim();
-}
-
-function speechRecognitionErrorMessage(error?: string) {
-  if (error === "not-allowed" || error === "service-not-allowed") {
-    return "Microphone permission was blocked.";
-  }
-
-  if (error === "no-speech") {
-    return "I could not hear anything clearly.";
-  }
-
-  if (error === "network") {
-    return "Voice input needs a network connection.";
-  }
-
-  return "Voice input could not start.";
-}
-
-function recordingErrorMessage(error: unknown) {
-  if (error instanceof DOMException) {
-    if (error.name === "NotAllowedError" || error.name === "SecurityError") {
-      return "Microphone permission was blocked.";
-    }
-
-    if (error.name === "NotFoundError") {
-      return "No microphone was found.";
-    }
-  }
-
-  if (!window.isSecureContext) {
-    return "Voice input needs HTTPS or localhost.";
-  }
-
-  return "Voice recording could not start.";
-}
-
-export default function AiGuidePage() {
+export default function ComfortGuide() {
   const router = useRouter();
-  const { data: session } = useSession();
-  const { addToCart } = useCart();
-  const [messages, setMessages] = useState<Message[]>([OPENING_MESSAGE]);
+  const { cartCount, addToCart } = useCart();
   const [input, setInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
-  const [showDisclaimer, setShowDisclaimer] = useState(true);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState(true);
+  const [modal, setModal] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [ready, setReady] = useState(false);
   const [addedProducts, setAddedProducts] = useState<Record<string, boolean>>({});
-  const [chatToast, setChatToast] = useState<string | null>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const audioStreamRef = useRef<MediaStream | null>(null);
-  const voiceBaseInputRef = useRef("");
-  const finalSpeechTranscriptRef = useRef("");
-  const speechHeardRef = useRef(false);
-  const speechRecognitionHadErrorRef = useRef(false);
-  const recorderStopTimerRef = useRef<number | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-
+  const endRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<Recognition | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
-
-  useEffect(() => {
-    let shouldShowDisclaimer = true;
-
-    try {
-      if (window.sessionStorage.getItem(DISCLAIMER_SESSION_KEY)) {
-        shouldShowDisclaimer = false;
-      } else {
-        window.sessionStorage.setItem(DISCLAIMER_SESSION_KEY, "true");
-      }
-    } catch {
-      shouldShowDisclaimer = true;
-    }
-
-    const timer = window.setTimeout(() => {
-      setShowDisclaimer(shouldShowDisclaimer);
-    }, 0);
-
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReady(true);
     return () => {
       recognitionRef.current?.abort();
-      const recorder = mediaRecorderRef.current;
-
-      if (recorder && recorder.state !== "inactive") {
-        recorder.onstop = null;
-        recorder.stop();
-      }
-
-      audioStreamRef.current?.getTracks().forEach((track) => track.stop());
-      audioStreamRef.current = null;
-
-      if (recorderStopTimerRef.current) {
-        window.clearTimeout(recorderStopTimerRef.current);
-      }
-
-      if (toastTimerRef.current) {
-        window.clearTimeout(toastTimerRef.current);
-      }
     };
   }, []);
-
-  function showToast(message: string) {
-    setChatToast(message);
-
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-
-    toastTimerRef.current = window.setTimeout(() => {
-      setChatToast(null);
-    }, 2000);
+  useEffect(() => {
+    if (messages.length)
+      endRef.current?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+        block: "nearest",
+      });
+  }, [messages, loading]);
+  function reset() {
+    recognitionRef.current?.abort();
+    setRecording(false);
+    setVoiceNotice("");
+    setLoading(false);
+    setMessages([]);
+    setInput("");
+    setMobileOpen(false);
+    inputRef.current?.focus();
   }
-
-  async function sendMessage(text: string) {
-    const trimmed = text.trim();
-
-    if (!trimmed || isLoading) {
-      return;
-    }
-
-    const userMessage: Message = {
-      id: createId("user"),
-      role: "user",
-      content: trimmed,
-      timestamp: new Date(),
-    };
-    const nextMessages = [...messages, userMessage];
-
+  async function send(text: string) {
+    if (!text.trim() || loading) return;
+    const time = new Date().toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" });
+    const nextMessages = [...messages, { id: messages.length + 1, role: "user" as const, content: text.trim(), time }];
     setMessages(nextMessages);
     setInput("");
-    setIsLoading(true);
-
+    setLoading(true);
     try {
       const response = await fetch("/api/ai-guide", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: nextMessages.map((message) => ({
-            role: message.role,
-            content: message.content,
-          })),
-        }),
+        body: JSON.stringify({ messages: nextMessages.map(({ role, content }) => ({ role, content })) }),
       });
-      const data = (await response.json()) as AiGuideResponse;
-
-      if (!response.ok) {
-        throw new Error(data.error ?? "AI guide request failed.");
-      }
-
-      setMessages((current) => [
-        ...current,
-        {
-          id: createId("assistant"),
-          role: "assistant",
-          content:
-            data.message?.replace(/\*/g, "").trim() ??
-            "I found a few products that may help. Please check the labels and speak with a pharmacist if symptoms persist.",
-          recommendations: Array.isArray(data.recommendations)
-            ? data.recommendations.map((product) => ({
-                ...product,
-                reason: product.reason.replace(/\*/g, "").trim(),
-              }))
-            : [],
-          timestamp: new Date(),
-        },
-      ]);
+      const data = (await response.json()) as {
+        message?: string;
+        recommendations?: RecommendedProduct[];
+        error?: string;
+      };
+      if (!response.ok) throw new Error(data.error ?? "AI guide request failed.");
+      setMessages((current) => [...current, {
+        id: nextMessages.length + 1,
+        role: "assistant",
+        content: data.message?.replace(/\*/g, "").trim() ?? "Please speak with a pharmacist for guidance.",
+        recommendations: Array.isArray(data.recommendations) ? data.recommendations : [],
+        time,
+      }]);
     } catch (error) {
       console.error(error);
-      setMessages((current) => [
-        ...current,
-        {
-          id: createId("assistant-error"),
-          role: "assistant",
-          content: "Sorry, I'm having trouble connecting. Please try again.",
-          timestamp: new Date(),
-        },
-      ]);
+      setMessages((current) => [...current, {
+        id: nextMessages.length + 1,
+        role: "assistant",
+        content: "Sorry, I’m having trouble connecting. Please try again.",
+        time,
+      }]);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    void sendMessage(input);
+    void send(input);
   }
-
-  function stopAudioStream() {
-    audioStreamRef.current?.getTracks().forEach((track) => track.stop());
-    audioStreamRef.current = null;
-  }
-
-  function clearRecorderStopTimer() {
-    if (recorderStopTimerRef.current) {
-      window.clearTimeout(recorderStopTimerRef.current);
-      recorderStopTimerRef.current = null;
-    }
-  }
-
-  function stopVoiceRecording() {
-    const recorder = mediaRecorderRef.current;
-
-    if (recorder && recorder.state !== "inactive") {
-      clearRecorderStopTimer();
-      recorder.stop();
-      return;
-    }
-
-    recognitionRef.current?.stop();
-    recognitionRef.current = null;
-    setIsRecording(false);
-  }
-
-  async function transcribeVoiceBlob(blob: Blob) {
-    const formData = new FormData();
-    const mimeType = blob.type || "audio/webm";
-
-    formData.append(
-      "audio",
-      blob,
-      `comfort-ai-voice.${audioFileExtension(mimeType)}`,
-    );
-
-    const response = await fetch("/api/ai-guide/transcribe", {
-      method: "POST",
-      body: formData,
-    });
-    const data = (await response.json().catch(() => ({}))) as TranscriptionResponse;
-
-    if (!response.ok) {
-      throw new Error(data.error ?? "Voice transcription failed.");
-    }
-
-    return data.text?.trim() ?? "";
-  }
-
-  async function startRecordedVoiceInput() {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      return false;
-    }
-
-    try {
-      voiceBaseInputRef.current = input;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeType = supportedAudioMimeType();
-      const recorder = new MediaRecorder(
-        stream,
-        mimeType ? { mimeType } : undefined,
-      );
-
-      audioChunksRef.current = [];
-      audioStreamRef.current = stream;
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onerror = () => {
-        clearRecorderStopTimer();
-        showToast("Voice recording failed.");
-        setIsRecording(false);
-        mediaRecorderRef.current = null;
-        stopAudioStream();
-      };
-
-      recorder.onstop = () => {
-        clearRecorderStopTimer();
-        const audioBlob = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || mimeType || "audio/webm",
-        });
-
-        setIsRecording(false);
-        mediaRecorderRef.current = null;
-        stopAudioStream();
-
-        if (audioBlob.size === 0) {
-          showToast("I could not hear anything clearly.");
-          return;
-        }
-
-        setIsTranscribing(true);
-        void transcribeVoiceBlob(audioBlob)
-          .then((transcript) => {
-            if (!transcript) {
-              showToast("I could not hear anything clearly.");
-              return;
-            }
-
-            setInput(mergeVoiceText(voiceBaseInputRef.current, transcript));
-            showToast("Voice captured");
-          })
-          .catch((error) => {
-            console.error(error);
-            showToast(
-              error instanceof Error
-                ? error.message
-                : "Voice transcription failed.",
-            );
-          })
-          .finally(() => {
-            setIsTranscribing(false);
-          });
-      };
-
-      recorder.start(1000);
-      setIsRecording(true);
-      showToast("Listening... tap the mic again when done.");
-      recorderStopTimerRef.current = window.setTimeout(() => {
-        if (recorder.state !== "inactive") {
-          recorder.stop();
-          showToast("Transcribing voice...");
-        }
-      }, MAX_RECORDED_AUDIO_MS);
-      return true;
-    } catch (error) {
-      console.error(error);
-      clearRecorderStopTimer();
-      mediaRecorderRef.current = null;
-      stopAudioStream();
-      setIsRecording(false);
-      showToast(recordingErrorMessage(error));
-      return true;
-    }
-  }
-
-  function startBrowserSpeechRecognition() {
-    const SpeechRecognition = getSpeechRecognitionConstructor();
-
-    if (!SpeechRecognition) {
-      return false;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = navigator.language?.startsWith("en")
-        ? navigator.language
-        : "en-US";
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-      voiceBaseInputRef.current = input;
-      finalSpeechTranscriptRef.current = "";
-      speechHeardRef.current = false;
-      speechRecognitionHadErrorRef.current = false;
-      recognition.onresult = (event) => {
-        let finalTranscript = "";
-        let interimTranscript = "";
-
-        for (let index = 0; index < event.results.length; index += 1) {
-          const result = event.results[index];
-          const transcript = result?.[0]?.transcript?.trim();
-
-          if (!transcript) {
-            continue;
-          }
-
-          speechHeardRef.current = true;
-
-          if (result?.isFinal) {
-            finalTranscript = mergeVoiceText(finalTranscript, transcript);
-          } else {
-            interimTranscript = mergeVoiceText(interimTranscript, transcript);
-          }
-        }
-
-        finalSpeechTranscriptRef.current = finalTranscript;
-        const visibleTranscript = mergeVoiceText(finalTranscript, interimTranscript);
-
-        if (visibleTranscript) {
-          setInput(mergeVoiceText(voiceBaseInputRef.current, visibleTranscript));
-        }
-      };
-      recognition.onerror = (event) => {
-        speechRecognitionHadErrorRef.current = true;
-        showToast(speechRecognitionErrorMessage(event.error));
-        setIsRecording(false);
-        recognitionRef.current = null;
-      };
-      recognition.onend = () => {
-        setIsRecording(false);
-        recognitionRef.current = null;
-
-        if (speechHeardRef.current) {
-          showToast("Voice captured");
-        } else if (!speechRecognitionHadErrorRef.current) {
-          showToast("I could not hear anything clearly.");
-        }
-      };
-
-      recognitionRef.current = recognition;
-      setIsRecording(true);
-      showToast("Listening... speak now.");
-      recognition.start();
-      return true;
-    } catch {
-      setIsRecording(false);
-      recognitionRef.current = null;
-      return false;
-    }
-  }
-
-  async function startVoiceInput() {
-    if (isTranscribing) {
-      return;
-    }
-
-    if (isRecording) {
-      stopVoiceRecording();
-      return;
-    }
-
-    if (startBrowserSpeechRecognition()) {
-      return;
-    }
-
-    const startedRecorder = await startRecordedVoiceInput();
-
-    if (startedRecorder) {
-      return;
-    }
-
-    showToast("Voice input is not supported in this browser.");
-  }
-
-  function handleAddToCart(product: RecommendedProduct, messageId: string) {
-    if (product.prescriptionRequired) {
-      showToast("Prescription review required");
-      return;
-    }
-
-    const productKey = `${messageId}:${product.id}`;
-
+  function addRecommendedProduct(messageId: number, product: RecommendedProduct) {
+    const key = `${messageId}:${product.id}`;
     addToCart({
       id: product.id,
       name: product.name,
@@ -661,345 +365,350 @@ export default function AiGuidePage() {
       category: product.category,
       quantity: 1,
     });
-
-    setAddedProducts((current) => ({ ...current, [productKey]: true }));
-    showToast("Added to cart");
-
-    window.setTimeout(() => {
-      setAddedProducts((current) => ({ ...current, [productKey]: false }));
-    }, 2000);
+    setAddedProducts((current) => ({ ...current, [key]: true }));
   }
-
-  const initials = userInitials(session?.user);
-
+  function voice() {
+    if (recording) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const Constructor = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+    if (!Constructor) {
+      setVoiceNotice(
+        "Voice input is not supported in this browser. You can type your message instead.",
+      );
+      return;
+    }
+    const recognition = new Constructor();
+    recognition.lang = "en-GH";
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript;
+      if (transcript) {
+        setInput((current) => `${current} ${transcript}`.trim());
+        setVoiceNotice("Voice captured. Review your message before sending.");
+      }
+    };
+    recognition.addEventListener("error", () => {
+      setRecording(false);
+      setVoiceNotice(
+        "Voice input couldn’t start. Check your microphone permission or type instead.",
+      );
+    });
+    recognition.onend = () => setRecording(false);
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setRecording(true);
+      setVoiceNotice("Listening… speak now.");
+    } catch {
+      setVoiceNotice("Voice input couldn’t start. Please type your message instead.");
+    }
+  }
+  const information = {
+    title: "A guide, not a diagnosis",
+    text: "Comfort AI is a wellness guide, not a substitute for professional medical advice. Always consult a licensed pharmacist or doctor for serious or persistent symptoms. If you think you’re having a medical emergency, seek urgent medical help.",
+  };
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#f4f7f2] text-[#183326]">
-      <nav className="flex h-17 flex-none items-center bg-[#163d2b] px-4 shadow-sm">
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-[42px_minmax(0,1fr)_auto] items-center gap-3">
-          <button
-            type="button"
-            aria-label="Back to shop"
-            onClick={() => router.push("/")}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-[#b7e5c0] transition hover:bg-white/10"
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          </button>
-
-          <div className="flex min-w-0 items-center justify-center gap-2">
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f0f8e9] text-[#17633c]">
-              <HeartPulse className="h-4 w-4" aria-hidden="true" />
-              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#163d2b] bg-[#83c780]" />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-[15px] font-bold leading-tight text-white">
-                Comfort AI
-              </p>
-              <p className="truncate text-[11px] leading-tight text-[#b7e5c0]">
-                Your pharmacy health guide
-              </p>
-            </div>
-          </div>
-
-          <span className="hidden items-center gap-1.5 rounded-full border border-white/20 px-3 py-1.5 text-[11px] font-medium text-[#e3f2df] sm:flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#83c780]" />
-            Here to help
-          </span>
+    <div className="comfort-app">
+      <aside className="desktop-sidebar">
+        <Brand />
+        <Navigation onNew={reset} />
+        <div className="sidebar-footnote">
+          <ShieldCheck size={12} /> Thoughtfully designed around you
         </div>
-      </nav>
-
-      <div className="flex flex-none items-center justify-between gap-3 border-b border-[#eadfca] bg-[#fffaf0] px-4 py-2.5 sm:px-6">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-[#72532a]">
-            <ShieldCheck size={16} aria-hidden="true" />
-            <p className="truncate text-xs font-medium sm:text-sm">
-              Prefer advice from a pharmacist?
-            </p>
+      </aside>
+      <div className="workspace">
+        <header className="topbar">
+          <div className="topbar-left">
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <button className="icon-button mobile-menu" aria-label="Open menu">
+                  <Menu size={21} />
+                </button>
+              </SheetTrigger>
+              <SheetContent side="left" className="mobile-sheet">
+                <SheetTitle>
+                  <Brand small />
+                </SheetTitle>
+                <SheetDescription className="sr-only">Your wellness navigation</SheetDescription>
+                <Navigation onNew={reset} />
+              </SheetContent>
+            </Sheet>
+            <span className="page-name">Your health guide</span>
+            <span className="topbar-divider" />
+            <span className="topbar-subtitle">A little support, whenever you need it</span>
+            <span className="mobile-brand">
+              comfort <b>AI</b>
+            </span>
           </div>
-          <PharmacyCallChooser
-            className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-[#72532a] transition hover:bg-[#f5ecd9] sm:px-4"
-          >
-            <span className="inline-flex items-center gap-1.5"><Phone size={13} aria-hidden="true" /> Call pharmacist</span>
+          <div className="topbar-right">
+            <span className="availability">
+              <span /> Here for you
+            </span>
+            <button
+              className="icon-button bag-button"
+              aria-label="Open pharmacy cart"
+              onClick={() => router.push("/cart")}
+            >
+              <ShoppingBag size={19} />
+              <span className="cart-count">{cartCount}</span>
+            </button>
+          </div>
+        </header>
+        <div className="pharmacist-banner">
+          <div>
+            <ShieldCheck size={17} />
+            <span>
+              A human touch, when you need it.
+              <span className="banner-extra"> Our pharmacists are here to help.</span>
+            </span>
+          </div>
+          <PharmacyCallChooser className="pharmacist-link">
+            Talk to a pharmacist <ArrowUpRight />
           </PharmacyCallChooser>
         </div>
-      </div>
-
-      {showDisclaimer ? (
-        <div className="mx-auto mt-3 flex w-[calc(100%-2rem)] max-w-5xl gap-2 rounded-xl border border-[#eadfca] bg-[#fffaf0] px-3.5 py-2.5 text-xs leading-snug text-[#72532a]">
-          <span className="text-sm" aria-hidden="true">
-            ⚠️
-          </span>
-          <p>
-            Wellness guide only. This is not a medical diagnosis. Always consult a
-            licensed pharmacist or doctor for serious conditions.
-          </p>
-        </div>
-      ) : null}
-
-      <main
-        aria-live="polite"
-        className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-6 sm:px-6 sm:pt-8"
-      >
-        <div className="mx-auto max-w-3xl">
-          <header className="mb-7 border-b border-[#dce7dc] pb-6 sm:mb-9 sm:pb-7">
-            <div className="mb-3 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase text-[#39734d]">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              A little support, whenever you need it
-            </div>
-            <h1 className="max-w-xl text-[28px] font-semibold leading-[1.12] text-[#183326] sm:text-[36px]">
-              Let’s find a helpful next step.
-            </h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#627267] sm:text-[15px]">
-              Share how you’re feeling. Comfort AI can help you explore pharmacy options and when to speak with a professional.
-            </p>
-          </header>
-
-          <div className="flex flex-col gap-4">
-          {messages.map((message) => {
-            const isUser = message.role === "user";
-
-            return (
-              <div
-                key={message.id}
-                className={`flex items-end gap-2.5 ${isUser ? "flex-row-reverse" : ""}`}
-              >
-                <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${
-                    isUser
-                        ? "bg-[#dcebdc] text-[#285c3a]"
-                        : "bg-[#dcebdc] text-[#285c3a]"
-                  }`}
-                  aria-hidden="true"
-                >
-                  {isUser ? (
-                    initials
-                  ) : (
-                    <HeartPulse className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
+        <main className={`main-scroll ${messages.length ? "has-conversation" : ""}`}>
+          <div className="content-wrap">
+            <section className="welcome">
+              <div className="wellness-emblem" aria-hidden="true">
+                <span className="emblem-orbit orbit-one" />
+                <span className="emblem-orbit orbit-two" />
+                <HeartPulse size={38} strokeWidth={1.25} />
+                <span className="emblem-sparkle">
+                  <Sparkles size={14} />
+                </span>
+              </div>
+              <div className="eyebrow">
+                <span /> YOUR EVERYDAY WELLNESS COMPANION
+              </div>
+              <h1>
+                A little care goes
+                <br />a long way<span className="heading-dot">.</span>
+              </h1>
+              <p className="welcome-description">
+                Not feeling quite yourself? You’re in the right place.
+                <br className="desktop-break" /> Tell me how you feel, and let’s find a helpful next
+                step together.
+              </p>
+            </section>
+            {!messages.length && (
+              <section className="topics-section" aria-labelledby="topics-heading">
+                <div className="section-label">
+                  <h2 id="topics-heading">What’s on your mind today?</h2>
+                  <span>Choose a topic or ask anything below</span>
                 </div>
-
+                <div className="topic-grid">
+                  {topics.map(({ title, detail, question, icon: Icon, tone }, index) => (
+                    <button
+                      className="topic-card"
+                      style={{ animationDelay: `${index * 55}ms` }}
+                      key={title}
+                      onClick={() => send(question)}
+                    >
+                      <span className={`topic-icon ${tone}`}>
+                        <Icon size={21} strokeWidth={1.6} />
+                      </span>
+                      <span className="topic-copy">
+                        <strong>{title}</strong>
+                        <small>{detail}</small>
+                      </span>
+                      <ArrowRight size={16} className="topic-arrow" />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            <section className="conversation" aria-label="Conversation" aria-live="polite">
+              <div className="message-row">
+                <span className="assistant-avatar">
+                  <HeartPulse size={18} strokeWidth={1.5} />
+                </span>
+                <div className="assistant-message opening-message">
+                  <div className="message-label">
+                    Comfort AI <span>YOUR HEALTH GUIDE</span>
+                    <Sparkles size={12} />
+                  </div>
+                  <p>
+                    Hi, I’m Comfort AI. <span className="hello-wave">👋</span>
+                    <br />
+                    Think of me as a little extra support for your everyday health. Share what’s
+                    bothering you, and we’ll take it one step at a time.
+                  </p>
+                  <span className="message-time">Here whenever you need me</span>
+                </div>
+              </div>
+              {messages.map((message) => (
                 <div
-                    className={`max-w-[88%] wrap-break-word px-4 py-3.5 text-sm leading-[1.7] sm:max-w-[82%] sm:px-5 ${
-                    isUser
-                        ? "rounded-[20px] rounded-br-[5px] bg-[#24643f] text-white shadow-sm"
-                        : "rounded-[20px] rounded-bl-[5px] border border-[#dce7dc] bg-white text-[#243b2e] shadow-[0_3px_16px_rgba(32,68,44,0.04)]"
-                  }`}
+                  key={message.id}
+                  className={`message-row ${message.role === "user" ? "user-row" : ""}`}
                 >
-                  {!isUser ? (
-                    <p className="mb-1 text-[10px] font-bold uppercase text-[#53815d]">
-                      Comfort AI
-                    </p>
-                  ) : null}
-                  <p className="whitespace-pre-line">{message.content}</p>
-
-                  {!isUser && message.recommendations?.length ? (
-                    <div className="mt-4 space-y-2.5">
-                      {message.recommendations.map((product) => {
-                        const productKey = `${message.id}:${product.id}`;
-                        const wasAdded = Boolean(addedProducts[productKey]);
-                        const addDisabled =
-                          wasAdded || Boolean(product.prescriptionRequired);
-
-                        return (
-                          <div
-                            key={product.id}
-                            className="overflow-hidden rounded-xl border border-[#d3e4d2] bg-[#f6faf3] p-3 shadow-[0_2px_8px_rgba(32,68,44,0.04)] transition-colors hover:border-[#a8c8aa]"
-                          >
-                            <div className="relative flex h-36 w-full items-center justify-center overflow-hidden rounded-xl border border-[#e1e9dc] bg-white text-5xl">
-                              {product.imageUrl ? (
-                                <Image
-                                  src={product.imageUrl}
-                                  alt={product.name}
-                                  width={160}
-                                  height={160}
-                                  unoptimized={shouldUnoptimizeProductImage(
-                                    product.imageUrl,
-                                  )}
-                                  className="h-full w-full object-contain p-3"
-                                />
-                              ) : (
-                                <span aria-hidden="true">
-                                  {categoryEmoji(product.category)}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="mt-3 min-w-0">
-                              <p className="text-sm font-semibold leading-snug text-[#244d32]">
-                                {product.name}
-                              </p>
-                              <p className="mt-1.5 text-xs leading-relaxed text-[#52745a]">
-                                {product.reason}
-                              </p>
-                            </div>
-
-                            <div className="mt-3 flex items-center justify-between gap-3">
-                              <p className="text-[13px] font-bold text-[#24643f]">
-                                {formatPrice(product.price)}
-                              </p>
-                              <button
-                                type="button"
-                                disabled={addDisabled}
-                                onClick={() => handleAddToCart(product, message.id)}
-                                className={`min-h-9 rounded-lg px-3 py-2 text-xs font-semibold text-white transition disabled:cursor-not-allowed ${
-                                  wasAdded
-                                    ? "bg-[#059669]"
-                                    : product.prescriptionRequired
-                                      ? "bg-gray-400"
-                                      : "bg-[#24643f] hover:bg-[#194b2d]"
-                                }`}
-                              >
-                                {wasAdded
-                                  ? "✓ Added"
-                                  : product.prescriptionRequired
-                                    ? "Prescription"
-                                    : "Add to Cart"}
+                  <span className={message.role === "user" ? "user-avatar" : "assistant-avatar"}>
+                    {message.role === "user" ? "Y" : <HeartPulse size={18} />}
+                  </span>
+                  <div className={message.role === "user" ? "user-message" : "assistant-message"}>
+                    {message.role === "assistant" && (
+                      <div className="message-label">
+                        Comfort AI <Sparkles size={12} />
+                      </div>
+                    )}
+                    <p>{message.content}</p>
+                    {message.role === "assistant" && message.recommendations?.length ? (
+                      <div className="product-recommendations">
+                        {message.recommendations.map((product) => {
+                          const productKey = `${message.id}:${product.id}`;
+                          const wasAdded = Boolean(addedProducts[productKey]);
+                          return (
+                            <article key={product.id} className="recommended-product">
+                              <div className="recommended-image">
+                                {product.imageUrl ? (
+                                  <Image src={product.imageUrl} alt={product.name} width={100} height={100} unoptimized={shouldUnoptimizeProductImage(product.imageUrl)} />
+                                ) : <Pill aria-hidden="true" />}
+                              </div>
+                              <div className="recommended-info">
+                                <strong>{product.name}</strong>
+                                <small>{product.reason}</small>
+                                <span>GH₵ {Number(product.price).toFixed(2)}</span>
+                              </div>
+                              <button type="button" disabled={wasAdded || Boolean(product.prescriptionRequired)} onClick={() => addRecommendedProduct(message.id, product)}>
+                                {product.prescriptionRequired ? "Prescription" : wasAdded ? "Added" : "Add"}
                               </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                    <span className="message-time">{message.time}</span>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-
-          {isLoading ? (
-            <div className="flex items-end gap-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#dcebdc] text-[#285c3a]">
-                <HeartPulse className="h-3.5 w-3.5" aria-hidden="true" />
-              </div>
-              <div
-                role="status"
-                aria-label="Comfort AI is typing"
-                className="flex max-w-[80%] items-center gap-1 rounded-[20px] rounded-bl-[5px] border border-[#dce7dc] bg-white px-4 py-3.5"
-              >
-                <span className="ai-guide-dot h-1.5 w-1.5 rounded-full bg-[#15803d]" />
-                <span className="ai-guide-dot h-1.5 w-1.5 rounded-full bg-[#15803d] [animation-delay:0.2s]" />
-                <span className="ai-guide-dot h-1.5 w-1.5 rounded-full bg-[#15803d] [animation-delay:0.4s]" />
-              </div>
-            </div>
-          ) : null}
-
-          <div ref={chatEndRef} />
-          </div>
-        </div>
-      </main>
-
-      <div className="z-30 flex-none border-t border-[#dce7dc] bg-white px-4 pb-3 pt-3 shadow-[0_-8px_24px_rgba(32,68,44,0.05)] safe-bottom sm:px-6">
-        <div className="mx-auto max-w-3xl">
-          <div className="mb-2">
-            <p className="mb-1.5 text-[10px] font-semibold uppercase text-[#738276]">Try asking</p>
-            <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-1">
-              {QUICK_QUESTIONS.map((question) => (
-                <button
-                  key={question}
-                  type="button"
-                  disabled={isLoading}
-                  onClick={() => {
-                    setInput(question);
-                    void sendMessage(question);
-                  }}
-                  className="shrink-0 rounded-full border border-[#d4e7d5] bg-[#f5faf2] px-3.5 py-2 text-xs font-medium text-[#315c3d] transition hover:bg-[#e8f2e4] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {question}
-                </button>
               ))}
+              {loading && (
+                <div className="message-row">
+                  <span className="assistant-avatar">
+                    <HeartPulse size={18} />
+                  </span>
+                  <div className="typing" role="status" aria-label="Comfort AI is typing">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                </div>
+              )}
+              <div ref={endRef} />
+            </section>
+            {!messages.length && (
+              <div className="trust-row">
+                <span>
+                  <ShieldCheck size={14} /> A thoughtful space for your wellbeing
+                </span>
+                <i />
+                <span>
+                  <BadgeCheck size={14} /> Pharmacy-focused guidance
+                </span>
+              </div>
+            )}
+          </div>
+        </main>
+        <footer className="composer-area">
+          <div className="composer-wrap">
+            {notice && (
+              <div className="disclaimer">
+                <ShieldCheck size={15} />
+                <p>
+                  A wellness guide, not a diagnosis. For serious symptoms, speak with a healthcare
+                  professional.
+                </p>
+                <button
+                  className="icon-button"
+                  aria-label="Dismiss wellness notice"
+                  onClick={() => setNotice(false)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            {messages.length > 0 && (
+              <div className="quick-topics">
+                {topics.slice(0, 4).map((topic) => (
+                  <button key={topic.title} disabled={loading} onClick={() => send(topic.question)}>
+                    {topic.title}
+                    <Plus size={11} />
+                  </button>
+                ))}
+              </div>
+            )}
+            {voiceNotice && (
+              <p className={`voice-notice ${recording ? "is-listening" : ""}`} role="status">
+                {voiceNotice}
+              </p>
+            )}
+            <form onSubmit={submit} className="composer">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={input}
+                aria-label="Your message"
+                placeholder="Tell me how you’re feeling…"
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    send(input);
+                  }
+                }}
+              />
+              <div className="composer-actions">
+                <button
+                  type="button"
+                  className={`mic-button ${recording ? "recording" : ""}`}
+                  aria-label={recording ? "Stop voice input" : "Voice input"}
+                  aria-pressed={recording}
+                  onClick={voice}
+                >
+                  <Mic size={19} />
+                </button>
+                <span />
+                <button
+                  type="submit"
+                  className="send-button"
+                  aria-label="Send message"
+                  disabled={!input.trim() || loading || !ready}
+                >
+                  <ArrowRight size={21} />
+                </button>
+              </div>
+            </form>
+            <div className="composer-bottom">
+              <span>
+                <Sparkles size={11} /> A little technology. A lot of care.
+              </span>
+              <button onClick={() => setModal("disclaimer")}>
+                About Comfort AI <ChevronDown size={12} />
+              </button>
             </div>
           </div>
-
-          <form onSubmit={handleSubmit}>
-            <div className="flex items-center gap-1 rounded-2xl border border-[#cbdccc] bg-[#f8faf6] px-1.5 shadow-inner focus-within:border-[#6a9a70]">
-              <input
-                value={input}
-                onChange={(event) => setInput(event.target.value)}
-                placeholder="Tell me how you’re feeling..."
-                className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-[#183326] outline-none placeholder:text-[#859188]"
-              />
-
-              <button
-                type="button"
-                aria-label={isRecording ? "Stop voice input" : "Voice input"}
-                disabled={isTranscribing}
-                onClick={() => void startVoiceInput()}
-                className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#315c3d] transition hover:bg-[#e8f2e4] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Mic className="h-4 w-4" aria-hidden="true" />
-                {isRecording ? (
-                  <span className="ai-guide-recording absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />
-                ) : isTranscribing ? (
-                  <span className="ai-guide-transcribing absolute right-1 top-1 h-2 w-2 rounded-full bg-[#15803d]" />
-                ) : null}
-              </button>
-
-              <button
-                type="submit"
-                aria-label="Send message"
-                disabled={!input.trim() || isLoading}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#24643f] text-white transition hover:bg-[#194b2d] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </form>
-
-          <p className="mt-2 text-center text-[10px] text-[#7b887e]">
-            Product suggestions are not a diagnosis or a substitute for medical advice.
-          </p>
-        </div>
+        </footer>
       </div>
-
-      {chatToast ? (
-        <div className="fixed bottom-32 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#183326] px-4 py-2 text-xs font-semibold text-white shadow-lg">
-          <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
-          {chatToast}
-        </div>
-      ) : null}
-
-      <style>{`
-        @keyframes ai-guide-dot-bounce {
-          0%,
-          80%,
-          100% {
-            transform: translateY(0);
-          }
-          40% {
-            transform: translateY(-4px);
-          }
-        }
-
-        @keyframes ai-guide-recording-pulse {
-          0% {
-            transform: scale(1);
-            opacity: 1;
-          }
-          100% {
-            transform: scale(1.9);
-            opacity: 0.2;
-          }
-        }
-
-        .ai-guide-dot {
-          animation: ai-guide-dot-bounce 1s infinite ease-in-out;
-        }
-
-        .ai-guide-recording {
-          animation: ai-guide-recording-pulse 0.9s infinite ease-out;
-        }
-
-        .ai-guide-transcribing {
-          animation: ai-guide-recording-pulse 1s infinite ease-out;
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .ai-guide-dot,
-          .ai-guide-recording,
-          .ai-guide-transcribing {
-            animation: none;
-          }
-        }
-      `}</style>
+      <Dialog
+        open={!!modal}
+        onOpenChange={(open) => {
+          if (!open) setModal("");
+        }}
+      >
+        <DialogContent className="comfort-dialog">
+          <span className="dialog-icon">
+            <ShieldCheck size={26} />
+          </span>
+          <DialogTitle>{information.title}</DialogTitle>
+          <DialogDescription>{information.text}</DialogDescription>
+          <button className="dialog-action" onClick={() => setModal("")}>
+            Got it <ArrowRight size={16} />
+          </button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+function ArrowUpRight() {
+  return <ArrowRight size={14} className="angled-arrow" />;
 }

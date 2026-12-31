@@ -85,12 +85,36 @@ export async function sendBmsSMS(
       signal: AbortSignal.timeout(10_000),
     });
 
-    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    const responseText = await res.text();
+    let data: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(responseText);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        data = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Some provider or proxy failures return a non-JSON body. Do not log it,
+      // since it can contain request details; record only its format below.
+    }
 
     if (!res.ok || !data || data.status === "error" || (data.code !== undefined && String(data.code) !== "2000")) {
+      const rawProviderMessage = data && [data.message, data.error, data.detail, data.reason]
+        .find((value): value is string => typeof value === "string");
+      const providerMessage = rawProviderMessage
+        ?.replaceAll(apiKey, "[redacted]")
+        .replaceAll(recipient, "[phone]")
+        .replace(/\b\d{7,}\b/g, "[redacted]")
+        .slice(0, 160);
       console.warn(
         "BMS Africa SMS API error response:",
-        { httpStatus: res.status, providerCode: typeof data?.code === "number" ? data.code : undefined },
+        {
+          httpStatus: res.status,
+          providerCode: data?.code === undefined ? undefined : String(data.code).slice(0, 32),
+          providerStatus: typeof data?.status === "string" ? data.status.slice(0, 32) : undefined,
+          providerMessage,
+          providerFields: data ? Object.keys(data).slice(0, 8) : undefined,
+          responseFormat: data ? "json" : responseText ? "non-json" : "empty",
+        },
       );
       return false;
     }
@@ -119,7 +143,7 @@ export async function sendArkeselSMS(
     const sender = (senderId || process.env.ARKESEL_SENDER_ID || "ComfiHealth").slice(0, 11);
 
     // Arkesel SMS API v2 JSON Endpoint
-    const res = await fetch("https://api.arkesel.com/api/v2/sms/send", {
+    const res = await fetch("https://sms.arkesel.com/api/v2/sms/send", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -137,13 +161,29 @@ export async function sendArkeselSMS(
     if (!res.ok) {
       // Fallback to Arkesel GET API if v2 JSON endpoint fails
       const url = `https://sms.arkesel.com/sms/api?action=send-sms&api_key=${encodeURIComponent(apiKey)}&to=${recipient}&from=${encodeURIComponent(sender)}&sms=${encodeURIComponent(message)}`;
-      const v1Res = await fetch(url, { method: "GET", cache: "no-store" });
+      const v1Res = await fetch(url, {
+        method: "GET",
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!v1Res.ok) {
+        console.warn("Arkesel SMS API error response:", { httpStatus: v1Res.status });
+      }
       return v1Res.ok;
+    }
+
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!data || data.status === "error" || data.status === "failed") {
+      console.warn("Arkesel SMS API error response:", {
+        httpStatus: res.status,
+        providerStatus: typeof data?.status === "string" ? data.status : undefined,
+      });
+      return false;
     }
 
     return true;
   } catch (error) {
-    console.error("Arkesel SMS notification failed:", error);
+    console.error("Arkesel SMS notification failed:", error instanceof Error ? error.name : "UnknownError");
     return false;
   }
 }

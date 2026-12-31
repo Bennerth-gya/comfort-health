@@ -140,3 +140,29 @@ The homepage article grid uses one column below the large-screen breakpoint, two
 - `POST /api/reviews` has no rate limit or streaming request-size bound. Adding a meaningful per-customer limit requires confirming Upstash and trusted client-IP configuration; the current in-memory fallback can share one bucket across users in serverless deployments, so a new limit is not enabled without that operational check.
 - The broad application lint violations are outside the files changed in this update and remain unresolved.
 - Full customer, payment, admin, database mutation, and production cache flows were not end-to-end tested in this environment. Unit tests and the production build do not replace those staging checks.
+
+## Audit update — 2026-12-25
+
+### Additional confirmed findings and changes
+
+| Severity | Area | Confirmed finding | Change |
+|---|---|---|---|
+| Medium | `/search` | Each debounced query called the product search API from the client and also used `router.replace` to navigate the dynamic server page, whose render repeated the same database search. This created two search paths for one user query. | `SearchPageClient` now updates the shareable URL with the supported native History API. Direct visits still use the server-rendered initial result; interactive typing uses the existing API request without rerendering the page. |
+| Low | Admin Health Articles | The server-rendered article index selected full article bodies and all other columns although it only renders ID, title, slug, category, cover image, publish state, and view count. | The page now selects only the seven rendered fields. |
+
+No production traffic breakdown or route-level byte measurements are available, so these are confirmed code inefficiencies, not proven causes of the reported Vercel transfer. The existing cache policy, mutation invalidation, bounded public listings, and proxy matcher were re-reviewed; no change was made to private caching or authorization.
+
+### Verification on 2026-12-25
+
+- `npm test`: 11 test files and 38 tests passed.
+- `npx tsc --noEmit`: passed.
+- Targeted ESLint for `app/search/SearchPageClient.tsx` and `app/admin/health/page.tsx`: passed.
+- Full `npm run lint`: still fails on existing application-wide issues (17 errors and 23 warnings), including React effect rules, unescaped JSX text, an explicit `any`, and unused variables in files outside this pass. The files changed in this update pass targeted ESLint.
+- `npm run build`: stopped before compilation because Next could not reach `fonts.googleapis.com` to download the existing Inter font. No font or build configuration was changed to mask this network failure.
+- The 38 unit tests are not a full end-to-end test of storefront, payment, customer, and admin flows. Those flows and deployed CDN cache behavior remain unverified in this environment.
+
+### Remaining measurement limits
+
+- Vercel request logs, route-level Fast Origin Transfer data, production response captures, and a production database connection are unavailable here. The 21.4 GB transfer cannot be assigned to a route, image, API, or bot from repository evidence alone.
+- Compare Vercel Fast Origin Transfer and request volume by route before and after deployment. Verify `x-vercel-cache` on public GETs and test product/article invalidation in the deployed environment.
+- The local production build requires outbound access to Google Fonts unless Inter is deliberately self-hosted as a separate change.

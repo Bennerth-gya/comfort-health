@@ -12,6 +12,15 @@ export default async function AdminHealthArticlesPage() {
 
   const articles = await prisma.healthArticle.findMany({
     orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      slug: true,
+      category: true,
+      coverImage: true,
+      isPublished: true,
+      views: true,
+    },
   });
 
   return (

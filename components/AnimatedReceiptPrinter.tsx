@@ -176,9 +176,9 @@ export default function AnimatedReceiptPrinter({
   }, [stage, items.length, printedCount]);
 
   return (
-    <section aria-label="Order receipt printer" className="mx-auto w-full max-w-[620px]">
+    <section aria-label="Order receipt" className="mx-auto w-full max-w-[620px]">
       {/* Sleek Thermal POS Printer Chassis */}
-      <div className="relative z-10 overflow-hidden rounded-[26px] border border-emerald-900/80 bg-[radial-gradient(ellipse_at_top_right,rgba(74,222,128,0.16),transparent_42%),linear-gradient(155deg,#173c29_0%,#10281c_48%,#09170f_100%)] p-4 shadow-[0_24px_55px_-24px_rgba(8,35,19,0.75),inset_0_1px_0_rgba(255,255,255,0.14)] sm:p-5">
+      <div className={`relative z-10 overflow-hidden rounded-[26px] border border-emerald-900/80 bg-[radial-gradient(ellipse_at_top_right,rgba(74,222,128,0.16),transparent_42%),linear-gradient(155deg,#173c29_0%,#10281c_48%,#09170f_100%)] p-4 shadow-[0_24px_55px_-24px_rgba(8,35,19,0.75),inset_0_1px_0_rgba(255,255,255,0.14)] sm:p-5 ${isPrinting ? "receipt-printer-hum" : ""}`}>
         {/* Subtle brushed-metal top sheen */}
         <div
           aria-hidden="true"
@@ -296,7 +296,7 @@ export default function AnimatedReceiptPrinter({
       </div>
 
       {/* Emerging Thermal Receipt Paper */}
-      <div className="relative -mt-2.5 overflow-hidden px-2 pb-5 sm:px-5">
+      <div className="receipt-output relative -mt-2.5 overflow-hidden px-2 pb-5 sm:px-5">
         {/* Realistic shadow cast onto the paper from the printer exit lip */}
         <div
           aria-hidden="true"
@@ -306,7 +306,7 @@ export default function AnimatedReceiptPrinter({
         {showPaper && (
           <div
             key={runKey}
-            className="receipt-paper-emerge relative mx-auto -mt-4 max-w-[500px] border-x border-[#e9e9de] bg-[linear-gradient(180deg,#fffefa_0%,#ffffff_24%,#fffefa_100%)] text-[#14221a] shadow-[0_24px_55px_-24px_rgba(15,35,24,0.34),0_5px_16px_-8px_rgba(15,35,24,0.12)]"
+            className="receipt-paper receipt-paper-emerge relative mx-auto -mt-4 max-w-[500px] border-x border-[#e9e9de] bg-[linear-gradient(180deg,#fffefa_0%,#ffffff_24%,#fffefa_100%)] text-[#14221a] shadow-[0_24px_55px_-24px_rgba(15,35,24,0.34),0_5px_16px_-8px_rgba(15,35,24,0.12)]"
           >
             {/* Soft top thermal-slot shadow inside paper */}
             <div
@@ -377,6 +377,7 @@ export default function AnimatedReceiptPrinter({
 
             {/* Purchased Items Section — prints row by row downward */}
             {showItemsSection && (
+              <div className="receipt-feed">
               <div className="px-5 pb-2 sm:px-7">
                 <div className="flex items-center justify-between border-y border-dashed border-[#d6d0c2] py-2 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#6b7870]">
                   <span>Items Purchased</span>
@@ -422,10 +423,13 @@ export default function AnimatedReceiptPrinter({
                   )}
                 </div>
               </div>
+              </div>
             )}
 
             {/* Totals & Order Total Highlight */}
             {showTotals && (
+              <div className="receipt-feed receipt-feed-slow">
+              <div>
               <div className="receipt-line-print px-5 pb-5 pt-1 sm:px-7">
                 {/* Perforated divider */}
                 <div className="relative my-2 flex items-center">
@@ -464,10 +468,14 @@ export default function AnimatedReceiptPrinter({
                   </p>
                 </div>
               </div>
+              </div>
+              </div>
             )}
 
             {/* Receipt Footer, Delivery Address, Stamp & Barcode */}
             {showFooter && (
+              <div className="receipt-feed receipt-feed-slow">
+              <div>
               <div className="receipt-line-print px-5 pb-6 pt-1 text-center">
                 {customerAddress ? (
                   <div className="mb-3.5 flex items-start justify-center gap-1.5 rounded-lg border border-[#e7e2d6] bg-[#f7f4eb]/80 px-3 py-2 text-left text-[11px] text-[#56665c]">
@@ -507,6 +515,8 @@ export default function AnimatedReceiptPrinter({
                   Thank you for choosing{" "}
                   <span className="font-bold text-[#0f2318]">Comfort Health</span>
                 </p>
+              </div>
+              </div>
               </div>
             )}
 

@@ -225,28 +225,50 @@ export default function ArticlePage() {
 
   const slug = Array.isArray(params.slug) ? params.slug[0] : (params.slug as string)
 
-  async function fetchArticle(s: string) {
-    try {
-      const res = await fetch(`/api/health/articles/${s}`)
-      if (!res.ok) {
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadArticle() {
+      setLoading(true)
+      setNotFound(false)
+      setArticle(null)
+
+      if (!slug) {
         setNotFound(true)
+        setLoading(false)
         return
       }
-      const data = await res.json()
-      setArticle(data.article)
-      void fetch(`/api/health/articles/${encodeURIComponent(s)}`, {
-        method: 'POST',
-        keepalive: true,
-      }).catch(() => {})
-    } catch {
-      setNotFound(true)
-    } finally {
-      setLoading(false)
-    }
-  }
 
-  useEffect(() => {
-    if (slug) fetchArticle(slug)
+      try {
+        const encodedSlug = encodeURIComponent(slug)
+        const res = await fetch(`/api/health/articles/${encodedSlug}`, {
+          signal: controller.signal,
+        })
+        if (!res.ok) {
+          setNotFound(true)
+          return
+        }
+
+        const data = await res.json()
+        if (!data.article) {
+          setNotFound(true)
+          return
+        }
+
+        setArticle(data.article)
+        void fetch(`/api/health/articles/${encodedSlug}`, {
+          method: 'POST',
+          keepalive: true,
+        }).catch(() => {})
+      } catch {
+        if (!controller.signal.aborted) setNotFound(true)
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+
+    void loadArticle()
+    return () => controller.abort()
   }, [slug])
 
   const handleShare = async () => {

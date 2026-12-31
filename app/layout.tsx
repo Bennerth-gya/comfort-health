@@ -70,6 +70,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${inter.variable} h-full scroll-smooth antialiased`}
       suppressHydrationWarning
     >
