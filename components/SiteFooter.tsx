@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { HeartPulse, MessageCircle, MapPin, Clock } from "lucide-react";
+import { MessageCircle, MapPin, Clock } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
 
 const PHARMACY_PHONE = process.env.NEXT_PUBLIC_PHARMACY_PHONE ?? "0537355068";
 const WHATSAPP_INTL = PHARMACY_PHONE.startsWith("0")
@@ -17,9 +18,7 @@ export default function SiteFooter() {
           {/* Brand */}
           <div className="lg:col-span-2">
             <Link href="/" className="inline-flex items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803d]">
-                <HeartPulse className="h-5 w-5 text-white" aria-hidden="true" />
-              </span>
+              <BrandLogo size={44} className="h-11 w-11" />
               <span className="text-lg font-bold text-white">ComfortHealth</span>
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-[1.7] text-white/60">

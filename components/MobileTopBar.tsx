@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { HeartPulse, Search, Menu, X } from "lucide-react";
+import { Search, Menu, X } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
 import { useCart } from "@/app/context/cartContext";
 import CartIcon from "@/components/CartIcon";
 
@@ -32,9 +33,7 @@ export default function MobileTopBar() {
           className="flex min-w-0 items-center gap-2.5 active:scale-[0.98] transition-all"
           aria-label="ComfortHealth home"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#15803d] shadow-sm">
-            <HeartPulse className="h-5 w-5 text-white" aria-hidden="true" />
-          </span>
+          <BrandLogo size={40} className="h-10 w-10" />
           <div className="flex flex-col min-w-0">
             <span className="truncate text-base font-bold leading-tight text-white tracking-tight">
               ComfortHealth

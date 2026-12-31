@@ -79,14 +79,9 @@
   font-weight: 600;
   line-height: 1;
 }
-.brand-mark {
-  display: grid;
-  place-items: center;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  width: 39px;
+.brand-mark-image {
+  width: 42px;
   height: 42px;
-  border-radius: 13px 13px 13px 4px;
   flex-shrink: 0;
 }
 .brand-ai {

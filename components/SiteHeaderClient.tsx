@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { HeartPulse, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
 import CartIcon from "@/components/CartIcon";
 import { useCart } from "@/app/context/cartContext";
 import { type FormEvent, type ReactNode, useState, useEffect } from "react";
@@ -74,9 +75,7 @@ export default function SiteHeaderClient({ adminNode }: SiteHeaderClientProps) {
     <header className="safe-top sticky top-0 z-50 hidden h-16 border-b border-[#254532] bg-[#1a2e22] md:flex">
       <div className="mx-auto flex h-16 w-full max-w-[1500px] items-center justify-between gap-4 px-5 xl:px-8">
         <Link href="/" className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#15803d]">
-            <HeartPulse className="h-5 w-5 text-white" />
-          </div>
+          <BrandLogo size={40} className="h-10 w-10" />
           <div className="min-w-0">
             <h1 className="text-base font-bold leading-tight text-white">ComfortHealth</h1>
             <p className="text-[11px] leading-tight text-emerald-100/80">Good health. With comfort.</p>

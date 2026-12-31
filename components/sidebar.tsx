@@ -2,7 +2,6 @@
 
 import {
   Boxes,
-  Cross,
   LayoutDashboard,
   PlusCircle,
   ShoppingBag,
@@ -18,6 +17,7 @@ import { signOut, useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import AdminOrdersNavLink from "@/components/admin/AdminOrdersNavLink";
+import BrandLogo from "@/components/BrandLogo";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -72,9 +72,7 @@ export default function Sidebar() {
     <aside className="fixed left-0 top-0 z-10 flex min-h-screen w-64 flex-col border-r border-gray-200 bg-white text-slate-700">
       <div className="flex h-24 items-center border-b border-gray-100 px-8">
         <Link href="/dashboard" className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-emerald-600 text-emerald-700">
-            <Cross className="h-7 w-7" />
-          </div>
+          <BrandLogo size={48} className="h-12 w-12" />
           <div className="leading-none">
             <p className="text-2xl font-bold tracking-tight text-slate-950">
               Comfi

@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/app/context/cartContext";
 import { shouldUnoptimizeProductImage } from "@/lib/image-url";
 import PharmacyCallChooser from "@/components/PharmacyCallChooser";
+import BrandLogo from "@/components/BrandLogo";
 import {
   ArrowLeft,
   ArrowRight,
@@ -220,9 +221,7 @@ const topics = [
 function Brand({ small = false }: { small?: boolean }) {
   return (
     <div className={`brand ${small ? "brand-small" : ""}`}>
-      <span className="brand-mark">
-        <HeartPulse size={22} strokeWidth={1.7} />
-      </span>
+      <BrandLogo size={42} className="brand-mark-image" />
       <span>
         comfort<span className="brand-ai"> AI</span>
         <span className="brand-subtitle">A little care. A lot of comfort.</span>
