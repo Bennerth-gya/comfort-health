@@ -25,8 +25,8 @@ type Recommendation = {
   reason: string;
 };
 
-const MAX_CATALOGUE_PRODUCTS = 50;
-const MAX_DIRECT_MATCH_PRODUCTS = 35;
+const MAX_CATALOGUE_PRODUCTS = 24;
+const MAX_DIRECT_MATCH_PRODUCTS = 18;
 
 const PRODUCT_SELECT = {
   id: true,
@@ -262,9 +262,9 @@ async function getRelevantProducts(messages: ClientMessage[]) {
     quantity: { gt: 0 },
   } satisfies PrismaTypes.ProductWhereInput;
 
-  const directMatches =
+  const [directMatches, fallbackCandidates] = await Promise.all([
     tokens.length > 0
-      ? await prisma.product.findMany({
+      ? prisma.product.findMany({
           where: {
             ...baseWhere,
             OR: tokens.map(productSearchFilter),
@@ -277,7 +277,18 @@ async function getRelevantProducts(messages: ClientMessage[]) {
           select: PRODUCT_SELECT,
           take: MAX_DIRECT_MATCH_PRODUCTS,
         })
-      : [];
+      : [],
+    prisma.product.findMany({
+      where: baseWhere,
+      orderBy: [
+        { isFeatured: "desc" },
+        { featuredRank: "asc" },
+        { createAt: "desc" },
+      ],
+      select: PRODUCT_SELECT,
+      take: MAX_CATALOGUE_PRODUCTS,
+    }),
+  ]);
 
   const rankedMatches = directMatches
     .map((product) => ({
@@ -287,22 +298,8 @@ async function getRelevantProducts(messages: ClientMessage[]) {
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.product);
 
-  const fallbackProducts = await prisma.product.findMany({
-    where: {
-      ...baseWhere,
-      id:
-        rankedMatches.length > 0
-          ? { notIn: rankedMatches.map((product) => product.id) }
-          : undefined,
-    },
-    orderBy: [
-      { isFeatured: "desc" },
-      { featuredRank: "asc" },
-      { createAt: "desc" },
-    ],
-    select: PRODUCT_SELECT,
-    take: Math.max(0, MAX_CATALOGUE_PRODUCTS - rankedMatches.length),
-  });
+  const matchedIds = new Set(rankedMatches.map((product) => product.id));
+  const fallbackProducts = fallbackCandidates.filter((product) => !matchedIds.has(product.id));
 
   return [...rankedMatches, ...fallbackProducts].slice(0, MAX_CATALOGUE_PRODUCTS);
 }
@@ -402,35 +399,12 @@ async function createCompletion(
   groq: Groq,
   messages: ChatCompletionMessageParam[],
 ) {
-  // Prefer llama-3.3-70b-versatile: best instruction-following on Groq and
-  // reliably emits the RECOMMENDATIONS_JSON structured block. Fall back to
-  // the faster 8B for rate-limit headroom, then gpt-oss variants.
-  const models = [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-20b",
-  ];
-  let lastError: unknown;
-
-  for (const model of models) {
-    try {
-      return await groq.chat.completions.create({
-        model,
-        messages,
-        temperature: 0.5,
-        max_tokens: 800,
-      });
-    } catch (error) {
-      lastError = error;
-      if (error instanceof APIError && (error.status === 400 || error.status === 404)) {
-        continue;
-      }
-      throw error;
-    }
-  }
-
-  throw lastError;
+  return groq.chat.completions.create({
+    model: "llama-3.1-8b-instant",
+    messages,
+    temperature: 0.4,
+    max_tokens: 500,
+  });
 }
 
 export async function POST(request: Request) {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, BookOpenText, Clock3, HeartPulse, Search } from 'lucide-react'
@@ -66,6 +66,8 @@ function LoadingSkeleton() {
 }
 
 export default function HealthEducationTeaser() {
+  const articlesRef = useRef<HTMLDivElement | null>(null)
+  const pauseCarouselRef = useRef(false)
   const [articles, setArticles] = useState<Article[]>([])
   const [activeCategory, setActiveCategory] = useState<(typeof CATEGORY_OPTIONS)[number]>('all')
   const [loading, setLoading] = useState(true)
@@ -73,6 +75,56 @@ export default function HealthEducationTeaser() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (loading) return
+    const carousel = articlesRef.current
+    if (!carousel || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    let frame = 0
+    let lastTime = 0
+    let direction = 1
+    let visible = true
+    const previousSnapType = carousel.style.scrollSnapType
+    carousel.style.scrollSnapType = 'none'
+    const mobile = window.matchMedia('(max-width: 767px)')
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+    })
+    observer.observe(carousel)
+
+    const animate = (time: number) => {
+      if (visible && !pauseCarouselRef.current) {
+        const elapsed = lastTime ? Math.min(time - lastTime, 40) : 0
+        const maxScroll = carousel.scrollWidth - carousel.clientWidth
+        if (maxScroll > 0) {
+          carousel.scrollLeft += direction * elapsed * 0.055
+          if (carousel.scrollLeft >= maxScroll - 1) direction = -1
+          if (carousel.scrollLeft <= 1) direction = 1
+        }
+      }
+      lastTime = time
+      frame = requestAnimationFrame(animate)
+    }
+
+    const updateAnimation = () => {
+      if (mobile.matches && !frame) {
+        frame = requestAnimationFrame(animate)
+      } else if (!mobile.matches && frame) {
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+      lastTime = 0
+    }
+    mobile.addEventListener('change', updateAnimation)
+    updateAnimation()
+    return () => {
+      cancelAnimationFrame(frame)
+      mobile.removeEventListener('change', updateAnimation)
+      observer.disconnect()
+      carousel.style.scrollSnapType = previousSnapType
+    }
+  }, [loading])
 
   useEffect(() => {
     let isMounted = true
@@ -241,7 +293,19 @@ export default function HealthEducationTeaser() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <div
+          ref={articlesRef}
+          onPointerEnter={() => { pauseCarouselRef.current = true }}
+          onPointerLeave={() => { pauseCarouselRef.current = false }}
+          onFocus={() => { pauseCarouselRef.current = true }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              pauseCarouselRef.current = false
+            }
+          }}
+          className="scrollbar-hide -mx-3 flex snap-x snap-mandatory gap-4 overflow-x-auto px-3 pb-2 md:mx-0 md:grid md:grid-cols-1 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-2 xl:grid-cols-3"
+          aria-label="Health and information articles"
+        >
           {filteredArticles.map((article) => {
             const accent = getCategoryAccent(article.category)
 
@@ -249,7 +313,7 @@ export default function HealthEducationTeaser() {
               <Link
                 key={article.id}
                 href={`/health/${article.slug}`}
-                className="group overflow-hidden rounded-[20px] border border-[#e5eee8] bg-white shadow-[0_8px_18px_rgba(15,35,24,0.025)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_12px_24px_rgba(15,35,24,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2"
+                className="group w-[82vw] min-w-[260px] max-w-[360px] shrink-0 snap-start overflow-hidden rounded-[20px] border border-[#e5eee8] bg-white shadow-[0_8px_18px_rgba(15,35,24,0.025)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_12px_24px_rgba(15,35,24,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#15803d] focus-visible:ring-offset-2 md:w-auto md:min-w-0 md:max-w-none md:shrink"
               >
                 <div className="relative aspect-[16/10] overflow-hidden">
                   <Image

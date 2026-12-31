@@ -104,7 +104,58 @@ const HEALTH_NEEDS: NeedItem[] = [
 
 export default function WhatYouNeedSection() {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const pauseCarouselRef = useRef(false);
   const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    const carousel = carouselRef.current;
+    if (!carousel || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let frame = 0;
+    let lastTime = 0;
+    let direction = 1;
+    let visible = true;
+    const previousSnapType = carousel.style.scrollSnapType;
+    carousel.style.scrollSnapType = "none";
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+    });
+    observer.observe(carousel);
+
+    const animate = (time: number) => {
+      if (visible && !pauseCarouselRef.current) {
+        const elapsed = lastTime ? Math.min(time - lastTime, 40) : 0;
+        const maxScroll = carousel.scrollWidth - carousel.clientWidth;
+        if (maxScroll > 0) {
+          carousel.scrollLeft += direction * elapsed * 0.055;
+          if (carousel.scrollLeft >= maxScroll - 1) direction = -1;
+          if (carousel.scrollLeft <= 1) direction = 1;
+        }
+      }
+      lastTime = time;
+      frame = requestAnimationFrame(animate);
+    };
+
+    const updateAnimation = () => {
+      if (mobile.matches && !frame) {
+        frame = requestAnimationFrame(animate);
+      } else if (!mobile.matches && frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      lastTime = 0;
+    };
+    mobile.addEventListener("change", updateAnimation);
+    updateAnimation();
+    return () => {
+      cancelAnimationFrame(frame);
+      mobile.removeEventListener("change", updateAnimation);
+      observer.disconnect();
+      carousel.style.scrollSnapType = previousSnapType;
+    };
+  }, []);
 
   useEffect(() => {
     const prefersReducedMotion =
@@ -176,6 +227,15 @@ export default function WhatYouNeedSection() {
 
       {/* Swipeable Care Carousel on Mobile, 2x4 / 4x2 Care Grid on Desktop */}
       <div
+        ref={carouselRef}
+        onPointerEnter={() => { pauseCarouselRef.current = true; }}
+        onPointerLeave={() => { pauseCarouselRef.current = false; }}
+        onFocus={() => { pauseCarouselRef.current = true; }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            pauseCarouselRef.current = false;
+          }
+        }}
         className="scrollbar-hide -mx-3 flex snap-x snap-mandatory scroll-pl-3 gap-3 overflow-x-auto px-3 pb-2 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-4"
         style={{ WebkitOverflowScrolling: "touch" }}
         aria-label="Browse by need"

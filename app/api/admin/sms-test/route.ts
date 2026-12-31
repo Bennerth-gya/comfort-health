@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminUserOrNull } from "@/lib/auth";
-import { smsEnv } from "@/lib/notifications";
+import { sendSMS, smsEnv } from "@/lib/notifications";
 import { rateLimitRequest, RequestSecurityError } from "@/lib/request-security";
 
 export const dynamic = "force-dynamic";
@@ -19,31 +19,23 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const key = smsEnv("BMS_API_KEY");
-  const phone = process.env.ADMIN_SMS_PHONE?.replace(/\D/g, "");
+  const phone = (process.env.ADMIN_SMS_PHONE ?? "").replace(/\D/g, "");
+  const bmsConfigured = Boolean(smsEnv("BMS_API_KEY"));
+  const arkeselConfigured = Boolean(smsEnv("ARKESEL_API_KEY"));
   const settings = {
-    BMS_API_KEY: Boolean(key),
-    BMS_SENDER_ID: Boolean(smsEnv("BMS_SENDER_ID")),
+    provider: bmsConfigured ? "BMS Africa / mNotify" : arkeselConfigured ? "Arkesel" : "Not configured",
+    apiKeyConfigured: bmsConfigured || arkeselConfigured,
     ADMIN_SMS_PHONE: Boolean(phone),
   };
-  if (!key || !phone) return NextResponse.json({ settings, result: "Missing settings" });
+  if (!settings.apiKeyConfigured || !phone) {
+    return NextResponse.json({ settings, result: "Missing settings" }, { status: 400 });
+  }
 
   try {
-    const res = await fetch(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(key)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        recipient: [phone],
-        sender: (smsEnv("BMS_SENDER_ID") ?? "ComfiHealth").slice(0, 11),
-        message: "Comfort Health SMS test",
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
-    const body = (await res.text()).replaceAll(key, "[redacted]").replaceAll(phone, "[phone]");
-    return NextResponse.json({ settings, httpStatus: res.status, providerReply: body.slice(0, 500) });
+    const accepted = await sendSMS(phone, "Comfort Health SMS test");
+    return NextResponse.json({ settings, accepted }, { status: accepted ? 200 : 502 });
   } catch (error) {
     const name = error instanceof Error ? error.name : "UnknownError";
-    return NextResponse.json({ settings, result: `Could not reach provider (${name})` });
+    return NextResponse.json({ settings, result: `Could not reach provider (${name})` }, { status: 502 });
   }
 }

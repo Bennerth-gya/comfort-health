@@ -57,7 +57,7 @@ export async function sendBmsSMS(
   message: string,
   senderId?: string,
 ): Promise<boolean> {
-  const apiKey = smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY");
+  const apiKey = smsEnv("BMS_API_KEY");
   if (!apiKey) {
     console.warn("BMS Africa API key missing; skipping SMS notification.");
     return false;
@@ -70,7 +70,6 @@ export async function sendBmsSMS(
     const sender = (
       senderId ||
       smsEnv("BMS_SENDER_ID") ||
-      smsEnv("ARKESEL_SENDER_ID") ||
       "ComfiHealth"
     ).slice(0, 11);
 
@@ -123,6 +122,19 @@ export async function sendBmsSMS(
       return false;
     }
 
+    const summary = data.summary;
+    const campaignId =
+      summary && typeof summary === "object" && !Array.isArray(summary) &&
+      typeof (summary as Record<string, unknown>)._id === "string"
+        ? (summary as Record<string, unknown>)._id
+        : undefined;
+    console.warn("BMS Africa SMS accepted by provider", {
+      campaignId,
+      totalSent:
+        summary && typeof summary === "object" && !Array.isArray(summary)
+          ? (summary as Record<string, unknown>).total_sent
+          : undefined,
+    });
     return true;
   } catch (error) {
     console.error("BMS Africa SMS notification failed:", error instanceof Error ? error.name : "UnknownError");

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "crypto";
-import { after, type NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { RequestSecurityError } from "@/lib/http-errors";
 import { revalidatePath, revalidateTag } from "next/cache";
@@ -382,60 +382,60 @@ export async function POST(req: NextRequest) {
       `Thank you for choosing Comfort Health! 💚\n` +
       `Questions? Call us on ${adminPhone()}`;
 
-    // Notify after responding, so checkout does not wait on SMS or WhatsApp.
-    after(async () => {
-      // ── Send SMS notifications to Admin and Customer ────────────────────────
-      const adminSmsPhone =
-        process.env.ADMIN_SMS_PHONE ||
-        process.env.ADMIN_WHATSAPP ||
-        process.env.NEXT_PUBLIC_PHARMACY_PHONE;
+    // Await provider responses while this request is still active. Serverless
+    // hosts may stop untracked work after the response has been sent.
+    // ── Send SMS notifications to Admin and Customer ────────────────────────
+    const adminSmsPhone =
+      process.env.ADMIN_SMS_PHONE ||
+      process.env.ADMIN_WHATSAPP ||
+      process.env.NEXT_PUBLIC_PHARMACY_PHONE;
 
-      if (smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY")) {
-        const smsTasks: Promise<boolean>[] = [];
+    if (smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY")) {
+      const smsTasks: Promise<boolean>[] = [];
 
-        if (adminSmsPhone) {
-          const adminSmsMessage =
-            `NEW COD ORDER #${orderRef}\n` +
-            `Customer: ${customerName.trim()}\n` +
-            `Phone: ${cleanPhone}\n` +
-            `Items: ${orderItems.map((i) => `${i.name} x${i.quantity}`).join(", ")}\n` +
-            `Total: GHS ${total.toFixed(2)}\n` +
-            `Address: ${customerAddress.trim()}`;
+      if (adminSmsPhone) {
+        const adminSmsMessage =
+          `NEW COD ORDER #${orderRef}\n` +
+          `Customer: ${customerName.trim()}\n` +
+          `Phone: ${cleanPhone}\n` +
+          `Items: ${orderItems.map((i) => `${i.name} x${i.quantity}`).join(", ")}\n` +
+          `Total: GHS ${total.toFixed(2)}\n` +
+          `Address: ${customerAddress.trim()}`;
 
-          smsTasks.push(sendSMS(adminSmsPhone, adminSmsMessage));
-        } else {
-          console.warn("Admin SMS recipient is not configured; skipping admin SMS notification.");
-        }
-
-        const customerSmsMessage =
-          `Comfort Health: Hi ${firstName}, order #${orderRef} is received. ` +
-          `Total GHS ${total.toFixed(2)}. Pay on delivery. We will call to confirm.`;
-        smsTasks.push(sendSMS(cleanPhone, customerSmsMessage));
-
-        const smsResults = await Promise.allSettled(smsTasks);
-        if (smsResults.some((result) => result.status === "rejected" || !result.value)) {
-          console.warn("One or more order SMS notifications were not accepted; check SMS configuration and provider status.");
-        }
+        smsTasks.push(sendSMS(adminSmsPhone, adminSmsMessage));
       } else {
-        console.warn("SMS provider is not configured; skipping order SMS notifications.");
+        console.warn("Admin SMS recipient is not configured; skipping admin SMS notification.");
       }
 
-      // ── Send WhatsApp notifications (best-effort) ──────────────────────────
+      const customerSmsMessage =
+        `Comfort Health: Hi ${firstName}, order #${orderRef} is received. ` +
+        `Total GHS ${total.toFixed(2)}. Pay on delivery. We will call to confirm.`;
+      smsTasks.push(sendSMS(cleanPhone, customerSmsMessage));
 
-      if (isWhatsAppConfigured()) {
-        const customerApiKey =
-          process.env.CUSTOMER_CALLMEBOT_KEY ?? adminApiKey();
-
-        await Promise.allSettled([
-          sendWhatsApp(adminPhone(), adminApiKey(), adminMessage),
-          sendWhatsApp(customerWhatsApp, customerApiKey, customerMessage),
-        ]);
-      } else {
-        console.info(
-          "WhatsApp not fully configured (ADMIN_WHATSAPP or CALLMEBOT_API_KEY missing); skipping notifications.",
-        );
+      const smsResults = await Promise.allSettled(smsTasks);
+      if (smsResults.some((result) => result.status === "rejected" || !result.value)) {
+        console.warn("One or more order SMS notifications were not accepted; check SMS configuration and provider status.");
       }
-    });
+    } else {
+      console.warn("SMS provider is not configured; skipping order SMS notifications.");
+    }
+
+    // ── Send WhatsApp notifications (best-effort) ──────────────────────────
+
+    if (isWhatsAppConfigured()) {
+      const customerApiKey =
+        process.env.CUSTOMER_CALLMEBOT_KEY ?? adminApiKey();
+
+      await Promise.allSettled([
+        sendWhatsApp(adminPhone(), adminApiKey(), adminMessage),
+        sendWhatsApp(customerWhatsApp, customerApiKey, customerMessage),
+      ]);
+    } else {
+      console.info(
+        "WhatsApp not fully configured (ADMIN_WHATSAPP or CALLMEBOT_API_KEY missing); skipping notifications.",
+      );
+    }
+
 
     return NextResponse.json({
       success: true,
