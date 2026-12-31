@@ -43,7 +43,7 @@ export default function RequestLocationField({
         type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Enter area, landmark, or address"
+        placeholder=""
         maxLength={300}
         style={{ fontSize: '16px' }}
         className="w-full border border-gray-200 rounded-xl px-4 py-3 text-[14px] text-[#0f2318] placeholder:text-gray-400 outline-none focus:border-[#15803d] focus:ring-2 focus:ring-[#15803d]/10 transition-all bg-[#f8faf8]"

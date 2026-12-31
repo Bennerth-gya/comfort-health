@@ -505,11 +505,6 @@ async function HomeContent() {
         </section>
       )}
 
-      {products.length === 0 && !loadError && (
-        <section className="px-3 pt-6 text-center md:mx-auto md:max-w-7xl md:px-6">
-          <p className="text-sm text-gray-400">No products available right now. Check back soon.</p>
-        </section>
-      )}
     </>
   );
 }
