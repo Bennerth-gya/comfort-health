@@ -34,13 +34,17 @@ function isResendConfigured() {
   return Boolean(process.env.RESEND_API_KEY && fromEmail() && adminEmail());
 }
 
+export function smsEnv(name: string): string | undefined {
+  return process.env[name]?.trim().replace(/^["']+|["']+$/g, "").trim() || undefined;
+}
+
 function isWhatsAppConfigured() {
   return Boolean(process.env.ADMIN_WHATSAPP && process.env.CALLMEBOT_API_KEY);
 }
 
 function isSMSConfigured() {
   return Boolean(
-    (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY) &&
+    (smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY")) &&
       (process.env.ADMIN_SMS_PHONE || process.env.ADMIN_WHATSAPP || process.env.NEXT_PUBLIC_PHARMACY_PHONE),
   );
 }
@@ -53,9 +57,9 @@ export async function sendBmsSMS(
   message: string,
   senderId?: string,
 ): Promise<boolean> {
-  const apiKey = process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY;
+  const apiKey = smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY");
   if (!apiKey) {
-    console.info("BMS Africa API key missing; skipping SMS notification.");
+    console.warn("BMS Africa API key missing; skipping SMS notification.");
     return false;
   }
 
@@ -65,8 +69,8 @@ export async function sendBmsSMS(
     const recipient = cleanPhone.startsWith("0") ? cleanPhone : "0" + cleanPhone.replace(/^233/, "");
     const sender = (
       senderId ||
-      process.env.BMS_SENDER_ID ||
-      process.env.ARKESEL_SENDER_ID ||
+      smsEnv("BMS_SENDER_ID") ||
+      smsEnv("ARKESEL_SENDER_ID") ||
       "ComfiHealth"
     ).slice(0, 11);
 
@@ -131,16 +135,16 @@ export async function sendArkeselSMS(
   message: string,
   senderId?: string,
 ): Promise<boolean> {
-  const apiKey = process.env.ARKESEL_API_KEY;
+  const apiKey = smsEnv("ARKESEL_API_KEY");
   if (!apiKey) {
-    console.info("Arkesel API key missing; skipping SMS notification.");
+    console.warn("Arkesel API key missing; skipping SMS notification.");
     return false;
   }
 
   try {
     const cleanPhone = phone.replace(/\D/g, "");
     const recipient = cleanPhone.startsWith("0") ? "233" + cleanPhone.slice(1) : cleanPhone;
-    const sender = (senderId || process.env.ARKESEL_SENDER_ID || "ComfiHealth").slice(0, 11);
+    const sender = (senderId || smsEnv("ARKESEL_SENDER_ID") || "ComfiHealth").slice(0, 11);
 
     // Arkesel SMS API v2 JSON Endpoint
     const res = await fetch("https://sms.arkesel.com/api/v2/sms/send", {
@@ -194,7 +198,7 @@ export async function sendSMS(
   message: string,
   senderId?: string,
 ): Promise<boolean> {
-  if (process.env.BMS_API_KEY) {
+  if (smsEnv("BMS_API_KEY")) {
     return sendBmsSMS(phone, message, senderId);
   }
   return sendArkeselSMS(phone, message, senderId);
@@ -209,7 +213,7 @@ export async function sendWhatsApp(
     const normalizedPhone = phone.replace(/\D/g, "");
     const encoded = encodeURIComponent(message);
     const url = `https://api.callmebot.com/whatsapp.php?phone=${normalizedPhone}&text=${encoded}&apikey=${apiKey}`;
-    const res = await fetch(url, { method: "GET", cache: "no-store" });
+    const res = await fetch(url, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(10_000) });
     return res.ok;
   } catch (error) {
     console.error("WhatsApp notification failed:", error);
@@ -340,7 +344,7 @@ export async function notifyNewOrder(order: OrderNotificationPayload): Promise<v
 
     tasks.push(sendSMS(smsPhone, smsMessage));
   } else {
-    console.info("SMS is not configured; skipping admin SMS notification.");
+    console.warn("SMS is not configured; skipping admin SMS notification.");
   }
 
   await Promise.allSettled(tasks);
@@ -358,8 +362,8 @@ export async function notifyNewProductRequest(request: {
     process.env.ADMIN_WHATSAPP ||
     process.env.NEXT_PUBLIC_PHARMACY_PHONE;
 
-  if (!smsPhone || !(process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY)) {
-    console.info("SMS is not configured; skipping product request notification.");
+  if (!smsPhone || !(smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY"))) {
+    console.warn("SMS is not configured; skipping product request notification.");
     return;
   }
 
