@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { denyUnlessPharmacist } from '@/lib/pharmacist-auth'
 import { sendWhatsAppNotification } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
+  const denied = await denyUnlessPharmacist()
+  if (denied) return denied
+
   const { searchParams } = new URL(req.url)
   const status = searchParams.get('status')
   const limit = Math.min(Number(searchParams.get('limit') ?? '50'), 100)

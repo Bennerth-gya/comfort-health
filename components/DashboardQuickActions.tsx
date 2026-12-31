@@ -26,7 +26,7 @@ const actions = [
     tint: "bg-sky-50 text-sky-700 group-hover:bg-sky-100",
   },
   {
-    href: "/orders",
+    href: "/admin/orders",
     title: "Orders",
     description: "Review orders and keep deliveries moving.",
     label: "View orders",

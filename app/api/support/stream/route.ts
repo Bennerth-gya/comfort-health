@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { denyUnlessPharmacist } from '@/lib/pharmacist-auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -9,6 +10,9 @@ const MAX_STREAM_MS = 45_000
 // Global SSE stream for the pharmacist dashboard
 // Delivers new conversations and messages across all conversations
 export async function GET(_req: NextRequest) {
+  const denied = await denyUnlessPharmacist()
+  if (denied) return denied
+
   const encoder = new TextEncoder()
   let lastCheck = new Date()
   let intervalId: ReturnType<typeof setInterval> | undefined

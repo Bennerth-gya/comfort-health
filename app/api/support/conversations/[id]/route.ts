@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { denyUnlessPharmacist } from '@/lib/pharmacist-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -7,6 +8,9 @@ export async function GET(
   _req: NextRequest,
   ctx: RouteContext<'/api/support/conversations/[id]'>
 ) {
+  const denied = await denyUnlessPharmacist()
+  if (denied) return denied
+
   const { id } = await ctx.params
 
   try {
@@ -44,6 +48,9 @@ export async function PATCH(
   req: NextRequest,
   ctx: RouteContext<'/api/support/conversations/[id]'>
 ) {
+  const denied = await denyUnlessPharmacist()
+  if (denied) return denied
+
   const { id } = await ctx.params
 
   try {

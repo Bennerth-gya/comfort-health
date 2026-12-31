@@ -5,7 +5,6 @@ import {
   DOSAGE_GUIDE_RANGES,
   normalizeDosageGuide,
 } from "@/lib/dosage-guide";
-import { isObjectStorageConfigured } from "@/lib/storage";
 import { z } from "zod";
 
 const emptyToNull = (value: unknown) => {
@@ -87,23 +86,12 @@ const imageUrl = z
     if (!value) return null;
 
     if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(value)) {
-      if (isObjectStorageConfigured()) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Upload images via the file picker when object storage is enabled.",
-        });
-        return z.NEVER;
-      }
-
-      if (process.env.NODE_ENV === "production") {
-        ctx.addIssue({
-          code: "custom",
-          message: "Base64 image uploads are disabled in production. Use object storage uploads.",
-        });
-        return z.NEVER;
-      }
-
-      return value;
+      // Base64 images are copied into every page and API response that lists them.
+      ctx.addIssue({
+        code: "custom",
+        message: "Inline images are not allowed. Upload the file to storage first.",
+      });
+      return z.NEVER;
     }
 
     try {

@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { SignJWT } from 'jose'
+import { rateLimitRequest, RequestSecurityError } from '@/lib/request-security'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest) {
   try {
+    await rateLimitRequest(req, 'pharmacist:login', { limit: 10, windowMs: 15 * 60_000 })
+
     const { password } = await req.json()
 
     if (!password || password !== process.env.PHARMACIST_SECRET_KEY) {
@@ -30,6 +33,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
+    if (error instanceof RequestSecurityError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Pharmacist login error:', error)
     return NextResponse.json({ error: 'Login failed' }, { status: 500 })
   }

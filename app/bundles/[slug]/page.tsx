@@ -9,6 +9,10 @@ import AddBundleToCartButton from "./AddBundleToCartButton";
 
 export const revalidate = 1800;
 
+export function generateStaticParams() {
+  return [];
+}
+
 const getCachedBundle = unstable_cache(
   async (slug: string) => {
     const bundle = await prisma.bundle.findUnique({

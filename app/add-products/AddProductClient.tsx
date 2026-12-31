@@ -70,18 +70,7 @@ export default function AddProductClient() {
             const url = await uploadProductImageFile(file);
             setImagePreview(url);
         } catch (uploadError) {
-            if (file.size > 1_000_000) {
-                setError("Image must be 1MB or smaller for inline upload when object storage is unavailable.");
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onload = () => setImagePreview(reader.result as string);
-            reader.readAsDataURL(file);
-
-            if (uploadError instanceof Error && !uploadError.message.includes("not configured")) {
-                setError(uploadError.message);
-            }
+            setError(uploadError instanceof Error ? uploadError.message : "Failed to upload image.");
         } finally {
             setImageUploading(false);
         }

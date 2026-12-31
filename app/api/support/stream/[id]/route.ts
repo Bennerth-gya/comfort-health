@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { denyUnlessPharmacist } from '@/lib/pharmacist-auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -10,6 +11,9 @@ export async function GET(
   _req: NextRequest,
   ctx: RouteContext<'/api/support/stream/[id]'>
 ) {
+  const denied = await denyUnlessPharmacist()
+  if (denied) return denied
+
   const { id } = await ctx.params
   const encoder = new TextEncoder()
   let lastMessageId: string | null = null

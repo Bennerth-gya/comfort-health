@@ -79,16 +79,7 @@ export default function HeroSlidesClient({ initialSlides }: { initialSlides: Her
       setImagePreview(url);
       setForm((prev) => ({ ...prev, imageUrl: url }));
     } catch (uploadError) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setImagePreview(reader.result as string);
-        setForm((prev) => ({ ...prev, imageUrl: reader.result as string }));
-      };
-      reader.readAsDataURL(file);
-
-      if (uploadError instanceof Error) {
-        setError(uploadError.message);
-      }
+      setError(uploadError instanceof Error ? uploadError.message : "Failed to upload image.");
     } finally {
       setImageUploading(false);
     }

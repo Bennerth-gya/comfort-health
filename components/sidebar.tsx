@@ -21,7 +21,7 @@ import AdminOrdersNavLink from "@/components/admin/AdminOrdersNavLink";
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Orders", href: "/orders", icon: ShoppingBag },
+  { name: "Orders", href: "/admin/orders", icon: ShoppingBag },
   { name: "Inventory", href: "/inventory", icon: PackageIcon },
   { name: "Add product", href: "/add-products", icon: PlusCircle },
   { name: "Reviews", href: "/admin/reviews", icon: MessageSquareHeart },

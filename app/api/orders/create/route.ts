@@ -1,7 +1,9 @@
 import "server-only";
 
 import { randomUUID } from "crypto";
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
+import { consumeRateLimit } from "@/lib/rate-limit";
+import { RequestSecurityError } from "@/lib/http-errors";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsApp, sendSMS } from "@/lib/notifications";
@@ -62,6 +64,10 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+
+    const phoneKey = cleanPhone.replace(/^(\+233|233|0)/, "");
+    await consumeRateLimit(`order:phone:${phoneKey}`, { limit: 3, windowMs: 10 * 60_000 });
+    await consumeRateLimit("order:all", { limit: 60, windowMs: 10 * 60_000 });
 
     if (!customerAddress.trim() || customerAddress.trim().length < 5) {
       return NextResponse.json({ error: "Please enter your delivery address" }, { status: 400 });
@@ -376,57 +382,60 @@ export async function POST(req: NextRequest) {
       `Thank you for choosing Comfort Health! 💚\n` +
       `Questions? Call us on ${adminPhone()}`;
 
-    // ── Send WhatsApp notifications (best-effort) ──────────────────────────
+    // Notify after responding, so checkout does not wait on SMS or WhatsApp.
+    after(async () => {
+      // ── Send WhatsApp notifications (best-effort) ──────────────────────────
 
-    if (isWhatsAppConfigured()) {
-      const customerApiKey =
-        process.env.CUSTOMER_CALLMEBOT_KEY ?? adminApiKey();
+      if (isWhatsAppConfigured()) {
+        const customerApiKey =
+          process.env.CUSTOMER_CALLMEBOT_KEY ?? adminApiKey();
 
-      await Promise.allSettled([
-        sendWhatsApp(adminPhone(), adminApiKey(), adminMessage),
-        sendWhatsApp(customerWhatsApp, customerApiKey, customerMessage),
-      ]);
-    } else {
-      console.info(
-        "WhatsApp not fully configured (ADMIN_WHATSAPP or CALLMEBOT_API_KEY missing); skipping notifications.",
-      );
-    }
-
-    // ── Send SMS notifications to Admin and Customer ────────────────────────
-    const adminSmsPhone =
-      process.env.ADMIN_SMS_PHONE ||
-      process.env.ADMIN_WHATSAPP ||
-      process.env.NEXT_PUBLIC_PHARMACY_PHONE;
-
-    if (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY) {
-      const smsTasks: Promise<boolean>[] = [];
-
-      if (adminSmsPhone) {
-        const adminSmsMessage =
-          `🛍️ NEW COD ORDER #${orderRef}\n` +
-          `Customer: ${customerName.trim()}\n` +
-          `Phone: ${cleanPhone}\n` +
-          `Items: ${orderItems.map((i) => `${i.name} x${i.quantity}`).join(", ")}\n` +
-          `Total: GHS ${total.toFixed(2)}\n` +
-          `Address: ${customerAddress.trim()}`;
-
-        smsTasks.push(sendSMS(adminSmsPhone, adminSmsMessage));
+        await Promise.allSettled([
+          sendWhatsApp(adminPhone(), adminApiKey(), adminMessage),
+          sendWhatsApp(customerWhatsApp, customerApiKey, customerMessage),
+        ]);
       } else {
-        console.info("Admin SMS recipient is not configured; skipping admin SMS notification.");
+        console.info(
+          "WhatsApp not fully configured (ADMIN_WHATSAPP or CALLMEBOT_API_KEY missing); skipping notifications.",
+        );
       }
 
-      const customerSmsMessage =
-        `Comfort Health: Hi ${firstName}, order #${orderRef} is received. ` +
-        `Total GHS ${total.toFixed(2)}. Pay on delivery. We will call to confirm.`;
-      smsTasks.push(sendSMS(cleanPhone, customerSmsMessage));
+      // ── Send SMS notifications to Admin and Customer ────────────────────────
+      const adminSmsPhone =
+        process.env.ADMIN_SMS_PHONE ||
+        process.env.ADMIN_WHATSAPP ||
+        process.env.NEXT_PUBLIC_PHARMACY_PHONE;
 
-      const smsResults = await Promise.allSettled(smsTasks);
-      if (smsResults.some((result) => result.status === "rejected" || !result.value)) {
-        console.warn("One or more order SMS notifications were not accepted; check SMS configuration and provider status.");
+      if (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY) {
+        const smsTasks: Promise<boolean>[] = [];
+
+        if (adminSmsPhone) {
+          const adminSmsMessage =
+            `NEW COD ORDER #${orderRef}\n` +
+            `Customer: ${customerName.trim()}\n` +
+            `Phone: ${cleanPhone}\n` +
+            `Items: ${orderItems.map((i) => `${i.name} x${i.quantity}`).join(", ")}\n` +
+            `Total: GHS ${total.toFixed(2)}\n` +
+            `Address: ${customerAddress.trim()}`;
+
+          smsTasks.push(sendSMS(adminSmsPhone, adminSmsMessage));
+        } else {
+          console.info("Admin SMS recipient is not configured; skipping admin SMS notification.");
+        }
+
+        const customerSmsMessage =
+          `Comfort Health: Hi ${firstName}, order #${orderRef} is received. ` +
+          `Total GHS ${total.toFixed(2)}. Pay on delivery. We will call to confirm.`;
+        smsTasks.push(sendSMS(cleanPhone, customerSmsMessage));
+
+        const smsResults = await Promise.allSettled(smsTasks);
+        if (smsResults.some((result) => result.status === "rejected" || !result.value)) {
+          console.warn("One or more order SMS notifications were not accepted; check SMS configuration and provider status.");
+        }
+      } else {
+        console.info("SMS provider is not configured; skipping order SMS notifications.");
       }
-    } else {
-      console.info("SMS provider is not configured; skipping order SMS notifications.");
-    }
+    });
 
     return NextResponse.json({
       success: true,
@@ -444,6 +453,9 @@ export async function POST(req: NextRequest) {
       message: "Order placed successfully",
     });
   } catch (error) {
+    if (error instanceof RequestSecurityError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("COD order creation error:", error);
     return NextResponse.json(
       { error: "Failed to place order. Please try again." },
