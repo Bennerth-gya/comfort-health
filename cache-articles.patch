@@ -1,0 +1,260 @@
+diff --git a/app/health/[slug]/layout.tsx b/app/health/[slug]/layout.tsx
+new file mode 100644
+index 0000000..6f3798e
+--- /dev/null
++++ b/app/health/[slug]/layout.tsx
+@@ -0,0 +1,11 @@
++// The article page is a Client Component, so its caching is configured here.
++export const revalidate = 1800;
++
++// Cache each article page on first visit instead of rendering on every request.
++export function generateStaticParams() {
++  return [];
++}
++
++export default function HealthArticleLayout({ children }: { children: React.ReactNode }) {
++  return children;
++}
+diff --git a/sms-fix.patch b/sms-fix.patch
+deleted file mode 100644
+index 03a4c8a..0000000
+--- a/sms-fix.patch
++++ /dev/null
+@@ -1,237 +0,0 @@
+-diff --git a/app/api/admin/sms-test/route.ts b/app/api/admin/sms-test/route.ts
+-new file mode 100644
+-index 0000000..2784172
+---- /dev/null
+-+++ b/app/api/admin/sms-test/route.ts
+-@@ -0,0 +1,49 @@
+-+import { NextResponse } from "next/server";
+-+import { getAdminUserOrNull } from "@/lib/auth";
+-+import { smsEnv } from "@/lib/notifications";
+-+import { rateLimitRequest, RequestSecurityError } from "@/lib/request-security";
+-+
+-+export const dynamic = "force-dynamic";
+-+
+-+/** Admin-only: sends one test SMS to the admin phone and reports what the provider said. */
+-+export async function GET(request: Request) {
+-+  try {
+-+    await rateLimitRequest(request, "admin:sms-test", { limit: 3, windowMs: 10 * 60_000 });
+-+  } catch (error) {
+-+    if (error instanceof RequestSecurityError) {
+-+      return NextResponse.json({ error: error.message }, { status: error.status });
+-+    }
+-+    throw error;
+-+  }
+-+  if (!(await getAdminUserOrNull())) {
+-+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+-+  }
+-+
+-+  const key = smsEnv("BMS_API_KEY");
+-+  const phone = process.env.ADMIN_SMS_PHONE?.replace(/\D/g, "");
+-+  const settings = {
+-+    BMS_API_KEY: Boolean(key),
+-+    BMS_SENDER_ID: Boolean(smsEnv("BMS_SENDER_ID")),
+-+    ADMIN_SMS_PHONE: Boolean(phone),
+-+  };
+-+  if (!key || !phone) return NextResponse.json({ settings, result: "Missing settings" });
+-+
+-+  try {
+-+    const res = await fetch(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(key)}`, {
+-+      method: "POST",
+-+      headers: { "Content-Type": "application/json" },
+-+      body: JSON.stringify({
+-+        recipient: [phone],
+-+        sender: (smsEnv("BMS_SENDER_ID") ?? "ComfiHealth").slice(0, 11),
+-+        message: "Comfort Health SMS test",
+-+      }),
+-+      cache: "no-store",
+-+      signal: AbortSignal.timeout(10_000),
+-+    });
+-+    const body = (await res.text()).replaceAll(key, "[redacted]").replaceAll(phone, "[phone]");
+-+    return NextResponse.json({ settings, httpStatus: res.status, providerReply: body.slice(0, 500) });
+-+  } catch (error) {
+-+    const name = error instanceof Error ? error.name : "UnknownError";
+-+    return NextResponse.json({ settings, result: `Could not reach provider (${name})` });
+-+  }
+-+}
+-diff --git a/app/api/orders/create/route.ts b/app/api/orders/create/route.ts
+-index 32c37f3..ce4e39d 100644
+---- a/app/api/orders/create/route.ts
+-+++ b/app/api/orders/create/route.ts
+-@@ -6,7 +6,7 @@ import { consumeRateLimit } from "@/lib/rate-limit";
+- import { RequestSecurityError } from "@/lib/http-errors";
+- import { revalidatePath, revalidateTag } from "next/cache";
+- import { prisma } from "@/lib/prisma";
+--import { sendWhatsApp, sendSMS } from "@/lib/notifications";
+-+import { sendWhatsApp, sendSMS, smsEnv } from "@/lib/notifications";
+- 
+- // ── WhatsApp helpers ────────────────────────────────────────────────────────
+- 
+-@@ -384,29 +384,13 @@ export async function POST(req: NextRequest) {
+- 
+-     // Notify after responding, so checkout does not wait on SMS or WhatsApp.
+-     after(async () => {
+--      // ── Send WhatsApp notifications (best-effort) ──────────────────────────
+--
+--      if (isWhatsAppConfigured()) {
+--        const customerApiKey =
+--          process.env.CUSTOMER_CALLMEBOT_KEY ?? adminApiKey();
+--
+--        await Promise.allSettled([
+--          sendWhatsApp(adminPhone(), adminApiKey(), adminMessage),
+--          sendWhatsApp(customerWhatsApp, customerApiKey, customerMessage),
+--        ]);
+--      } else {
+--        console.info(
+--          "WhatsApp not fully configured (ADMIN_WHATSAPP or CALLMEBOT_API_KEY missing); skipping notifications.",
+--        );
+--      }
+--
+-       // ── Send SMS notifications to Admin and Customer ────────────────────────
+-       const adminSmsPhone =
+-         process.env.ADMIN_SMS_PHONE ||
+-         process.env.ADMIN_WHATSAPP ||
+-         process.env.NEXT_PUBLIC_PHARMACY_PHONE;
+- 
+--      if (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY) {
+-+      if (smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY")) {
+-         const smsTasks: Promise<boolean>[] = [];
+- 
+-         if (adminSmsPhone) {
+-@@ -420,7 +404,7 @@ export async function POST(req: NextRequest) {
+- 
+-           smsTasks.push(sendSMS(adminSmsPhone, adminSmsMessage));
+-         } else {
+--          console.info("Admin SMS recipient is not configured; skipping admin SMS notification.");
+-+          console.warn("Admin SMS recipient is not configured; skipping admin SMS notification.");
+-         }
+- 
+-         const customerSmsMessage =
+-@@ -433,7 +417,23 @@ export async function POST(req: NextRequest) {
+-           console.warn("One or more order SMS notifications were not accepted; check SMS configuration and provider status.");
+-         }
+-       } else {
+--        console.info("SMS provider is not configured; skipping order SMS notifications.");
+-+        console.warn("SMS provider is not configured; skipping order SMS notifications.");
+-+      }
+-+
+-+      // ── Send WhatsApp notifications (best-effort) ──────────────────────────
+-+
+-+      if (isWhatsAppConfigured()) {
+-+        const customerApiKey =
+-+          process.env.CUSTOMER_CALLMEBOT_KEY ?? adminApiKey();
+-+
+-+        await Promise.allSettled([
+-+          sendWhatsApp(adminPhone(), adminApiKey(), adminMessage),
+-+          sendWhatsApp(customerWhatsApp, customerApiKey, customerMessage),
+-+        ]);
+-+      } else {
+-+        console.info(
+-+          "WhatsApp not fully configured (ADMIN_WHATSAPP or CALLMEBOT_API_KEY missing); skipping notifications.",
+-+        );
+-       }
+-     });
+- 
+-diff --git a/lib/notifications.ts b/lib/notifications.ts
+-index 45a3511..9d64eeb 100644
+---- a/lib/notifications.ts
+-+++ b/lib/notifications.ts
+-@@ -34,13 +34,17 @@ function isResendConfigured() {
+-   return Boolean(process.env.RESEND_API_KEY && fromEmail() && adminEmail());
+- }
+- 
+-+export function smsEnv(name: string): string | undefined {
+-+  return process.env[name]?.trim().replace(/^["']+|["']+$/g, "").trim() || undefined;
+-+}
+-+
+- function isWhatsAppConfigured() {
+-   return Boolean(process.env.ADMIN_WHATSAPP && process.env.CALLMEBOT_API_KEY);
+- }
+- 
+- function isSMSConfigured() {
+-   return Boolean(
+--    (process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY) &&
+-+    (smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY")) &&
+-       (process.env.ADMIN_SMS_PHONE || process.env.ADMIN_WHATSAPP || process.env.NEXT_PUBLIC_PHARMACY_PHONE),
+-   );
+- }
+-@@ -53,9 +57,9 @@ export async function sendBmsSMS(
+-   message: string,
+-   senderId?: string,
+- ): Promise<boolean> {
+--  const apiKey = process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY;
+-+  const apiKey = smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY");
+-   if (!apiKey) {
+--    console.info("BMS Africa API key missing; skipping SMS notification.");
+-+    console.warn("BMS Africa API key missing; skipping SMS notification.");
+-     return false;
+-   }
+- 
+-@@ -65,8 +69,8 @@ export async function sendBmsSMS(
+-     const recipient = cleanPhone.startsWith("0") ? cleanPhone : "0" + cleanPhone.replace(/^233/, "");
+-     const sender = (
+-       senderId ||
+--      process.env.BMS_SENDER_ID ||
+--      process.env.ARKESEL_SENDER_ID ||
+-+      smsEnv("BMS_SENDER_ID") ||
+-+      smsEnv("ARKESEL_SENDER_ID") ||
+-       "ComfiHealth"
+-     ).slice(0, 11);
+- 
+-@@ -131,16 +135,16 @@ export async function sendArkeselSMS(
+-   message: string,
+-   senderId?: string,
+- ): Promise<boolean> {
+--  const apiKey = process.env.ARKESEL_API_KEY;
+-+  const apiKey = smsEnv("ARKESEL_API_KEY");
+-   if (!apiKey) {
+--    console.info("Arkesel API key missing; skipping SMS notification.");
+-+    console.warn("Arkesel API key missing; skipping SMS notification.");
+-     return false;
+-   }
+- 
+-   try {
+-     const cleanPhone = phone.replace(/\D/g, "");
+-     const recipient = cleanPhone.startsWith("0") ? "233" + cleanPhone.slice(1) : cleanPhone;
+--    const sender = (senderId || process.env.ARKESEL_SENDER_ID || "ComfiHealth").slice(0, 11);
+-+    const sender = (senderId || smsEnv("ARKESEL_SENDER_ID") || "ComfiHealth").slice(0, 11);
+- 
+-     // Arkesel SMS API v2 JSON Endpoint
+-     const res = await fetch("https://sms.arkesel.com/api/v2/sms/send", {
+-@@ -194,7 +198,7 @@ export async function sendSMS(
+-   message: string,
+-   senderId?: string,
+- ): Promise<boolean> {
+--  if (process.env.BMS_API_KEY) {
+-+  if (smsEnv("BMS_API_KEY")) {
+-     return sendBmsSMS(phone, message, senderId);
+-   }
+-   return sendArkeselSMS(phone, message, senderId);
+-@@ -209,7 +213,7 @@ export async function sendWhatsApp(
+-     const normalizedPhone = phone.replace(/\D/g, "");
+-     const encoded = encodeURIComponent(message);
+-     const url = `https://api.callmebot.com/whatsapp.php?phone=${normalizedPhone}&text=${encoded}&apikey=${apiKey}`;
+--    const res = await fetch(url, { method: "GET", cache: "no-store" });
+-+    const res = await fetch(url, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+-     return res.ok;
+-   } catch (error) {
+-     console.error("WhatsApp notification failed:", error);
+-@@ -340,7 +344,7 @@ export async function notifyNewOrder(order: OrderNotificationPayload): Promise<v
+- 
+-     tasks.push(sendSMS(smsPhone, smsMessage));
+-   } else {
+--    console.info("SMS is not configured; skipping admin SMS notification.");
+-+    console.warn("SMS is not configured; skipping admin SMS notification.");
+-   }
+- 
+-   await Promise.allSettled(tasks);
+-@@ -358,8 +362,8 @@ export async function notifyNewProductRequest(request: {
+-     process.env.ADMIN_WHATSAPP ||
+-     process.env.NEXT_PUBLIC_PHARMACY_PHONE;
+- 
+--  if (!smsPhone || !(process.env.BMS_API_KEY || process.env.ARKESEL_API_KEY)) {
+--    console.info("SMS is not configured; skipping product request notification.");
+-+  if (!smsPhone || !(smsEnv("BMS_API_KEY") || smsEnv("ARKESEL_API_KEY"))) {
+-+    console.warn("SMS is not configured; skipping product request notification.");
+-     return;
+-   }
+- 
