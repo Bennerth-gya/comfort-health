@@ -344,7 +344,9 @@ export default function ComfortGuide() {
       setMessages((current) => [...current, {
         id: nextMessages.length + 1,
         role: "assistant",
-        content: "Sorry, I’m having trouble connecting. Please try again.",
+        content: error instanceof Error && error.message
+          ? error.message
+          : "Sorry, I’m having trouble connecting. Please try again.",
         time,
       }]);
     } finally {

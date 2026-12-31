@@ -400,7 +400,8 @@ async function createCompletion(
   messages: ChatCompletionMessageParam[],
 ) {
   return groq.chat.completions.create({
-    model: "llama-3.1-8b-instant",
+    // Groq retired llama-3.1-8b-instant on August 16, 2026.
+    model: "openai/gpt-oss-20b",
     messages,
     temperature: 0.4,
     max_tokens: 500,
